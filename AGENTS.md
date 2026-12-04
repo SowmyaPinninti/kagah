@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture
+- Travel tools live in `src/services/` as plain, framework-free functions; UI never imports a third-party API directly — it calls server functions in `src/server/*.functions.ts`. Why: keeps keys server-side and lets an LLM orchestrator reuse the same tools.
+- Every tool result carries `source: "mock" | "live"` and the UI shows it. Why: never present sample data as live.

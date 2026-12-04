@@ -1,23 +1,51 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { CATEGORIES } from "@/components/kagah/categories";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({ meta: [
+    { title: "Kagah — Discover & plan UK trips" },
+    { name: "description", content: "Search UK destinations or postcodes, explore attractions and plan trips with Kagah's AI travel assistant." },
+    { property: "og:title", content: "Kagah — Discover & plan UK trips" },
+    { property: "og:description", content: "Search UK destinations or postcodes and plan your next trip." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
+  ] }),
+  component: Home,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function Home() {
+  const [q, setQ] = useState("");
+  const nav = useNavigate();
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <>
+      <section className="bg-hero text-primary-foreground">
+        <div className="mx-auto max-w-6xl px-4 py-20 md:py-32">
+          <p className="mb-4 text-sm font-semibold uppercase tracking-widest text-accent">England · Scotland · Wales · Northern Ireland</p>
+          <h1 className="max-w-3xl text-5xl font-bold leading-[1.05] md:text-7xl">Find your next corner of the UK.</h1>
+          <p className="mt-6 max-w-xl text-lg opacity-80">Search a town, city or postcode — then let Kagah plan the days around what you love.</p>
+          <form className="mt-10 flex max-w-xl flex-col gap-2 rounded-2xl bg-card p-2 shadow-card sm:flex-row"
+            onSubmit={(e) => { e.preventDefault(); if (q.trim()) void nav({ to: "/map", search: { q: q.trim() } }); }}>
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. York, Lake District or EH1 1YZ" className="h-12 border-0 text-base text-foreground shadow-none focus-visible:ring-0" />
+            <Button type="submit" variant="hero" size="lg" className="h-12">Search</Button>
+          </form>
+        </div>
+      </section>
+      <section className="mx-auto max-w-6xl px-4 py-16">
+        <h2 className="text-3xl font-bold">Start with a mood</h2>
+        <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-6">
+          {CATEGORIES.map((c) => (
+            <Link key={c.id} to="/explore" search={{ category: c.id }} className="rounded-xl border border-border bg-card p-4 shadow-card transition hover:-translate-y-0.5">
+              <div className="text-2xl">{c.emoji}</div><div className="mt-2 font-semibold">{c.label}</div>
+            </Link>
+          ))}
+        </div>
+        <div className="mt-12 grid gap-4 md:grid-cols-2">
+          <Link to="/planner" className="rounded-2xl bg-secondary p-8"><h3 className="text-2xl font-bold">Plan a trip →</h3><p className="mt-2 text-muted-foreground">Dates, budget, interests — get a day-by-day plan.</p></Link>
+          <Link to="/assistant" className="rounded-2xl bg-primary p-8 text-primary-foreground"><h3 className="text-2xl font-bold">Ask the assistant →</h3><p className="mt-2 opacity-80">Chat about where to go, eat and how to get there.</p></Link>
+        </div>
+      </section>
+    </>
   );
 }

@@ -13,6 +13,28 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
+const NAV = [
+  { to: "/explore", label: "Explore" },
+  { to: "/map", label: "Map" },
+  { to: "/planner", label: "Planner" },
+  { to: "/assistant", label: "Assistant" },
+] as const;
+
+function SiteHeader() {
+  return (
+    <header className="sticky top-0 z-[1000] border-b border-border bg-background/90 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+        <Link to="/" className="font-display text-2xl font-bold text-primary">Kagah</Link>
+        <nav className="flex gap-1 overflow-x-auto text-sm font-medium">
+          {NAV.map((n) => (
+            <Link key={n.to} to={n.to} className="rounded-full px-3 py-1.5 text-muted-foreground hover:text-foreground" activeProps={{ className: "bg-secondary text-foreground" }}>{n.label}</Link>
+          ))}
+        </nav>
+      </div>
+    </header>
+  );
+}
+
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -81,20 +103,22 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { title: "Kagah — Discover & plan UK trips" },
+      { name: "description", content: "Kagah helps you discover UK destinations and plan trips with an AI travel assistant." },
+      
+      { property: "og:title", content: "Kagah" },
+      { property: "og:description", content: "Discover and plan UK trips with Kagah." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
+      
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700&display=swap" },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
@@ -124,7 +148,13 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <div className="flex min-h-screen flex-col font-sans">
+        <SiteHeader />
+        <main className="flex-1"><Outlet /></main>
+        <footer className="border-t border-border py-6 text-center text-xs text-muted-foreground">
+          Kagah · Results labelled “Sample data” are placeholders, not live listings.
+        </footer>
+      </div>
     </QueryClientProvider>
   );
 }
