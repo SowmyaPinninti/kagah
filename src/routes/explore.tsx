@@ -1,5 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Navigation } from "lucide-react";
+import { FoodDiscovery } from "@/components/kagah/FoodDiscovery";
+import { PlacePhoto } from "@/components/kagah/PlacePhoto";
+import { mapsDirections, mapsSearch } from "@/services/maps-links";
 import { z } from "zod";
 import { CATEGORIES } from "@/components/kagah/categories";
 import { SourceBadge } from "@/components/kagah/SourceBadge";
@@ -12,7 +16,7 @@ import type { Attraction, GeoLocation, Sourced, DataSource } from "@/services/ty
 
 const Cat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife"]);
 export const Route = createFileRoute("/explore")({
-  validateSearch: z.object({ category: Cat.optional() }),
+  validateSearch: z.object({ category: Cat.optional(), section: z.enum(["food", "attractions"]).optional(), q: z.string().max(100).optional() }),
   head: () => ({ meta: [
     { title: "Explore UK attractions — Kagah" },
     { name: "description", content: "Discover nearby UK attractions using OpenStreetMap data." },
@@ -24,8 +28,8 @@ export const Route = createFileRoute("/explore")({
 });
 
 function Explore() {
-  const { category } = Route.useSearch();
-  const [query, setQuery] = useState("");
+  const { category, section, q } = Route.useSearch();
+  const [query, setQuery] = useState(q ?? "");
   const [found, setFound] = useState<Sourced<GeoLocation | null> | null>(null);
   const [items, setItems] = useState<Attraction[]>([]);
   const [source, setSource] = useState<DataSource>("live");
@@ -68,9 +72,15 @@ function Explore() {
 
   const visibleItems = category ? items.filter((a) => a.category === category) : items;
 
+  const tabs = <div className="mt-4 flex flex-wrap gap-2" aria-label="Explore sections">
+    <Link to="/explore" search={{ section: "attractions" }} className={`rounded-full border px-4 py-2 text-sm ${section !== "food" ? "bg-primary text-primary-foreground" : "bg-card"}`}>Attractions</Link>
+    <Link to="/explore" search={{ section: "food" }} className={`rounded-full border px-4 py-2 text-sm ${section === "food" ? "bg-primary text-primary-foreground" : "bg-card"}`}>🍴 Food & desserts</Link>
+  </div>;
+  if (section === "food") return <div className="mx-auto max-w-6xl px-4 py-10"><h1 className="text-4xl font-bold">Explore</h1>{tabs}<FoodDiscovery key={q ?? "food"} initialQuery={q ?? query} initialLocation={q ? undefined : found?.data ?? undefined} /></div>;
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="text-4xl font-bold">Explore</h1>
+      {tabs}
       <p className="mt-2 text-sm text-muted-foreground">Find real places around a UK town, city or postcode. Attractions are sourced from OpenStreetMap, Wikipedia or labelled reference data.</p>
       <form className="mt-5 flex max-w-xl gap-2" onSubmit={(e) => { e.preventDefault(); void search(); }}>
         <Input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="UK destination or postcode" maxLength={100} placeholder="e.g. Shrewsbury or SW1A 1AA" />
@@ -92,10 +102,12 @@ function Explore() {
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visibleItems.map((a) => (
           <article key={a.id} className="rounded-xl border border-border bg-card p-5 shadow-card">
+            <PlacePhoto id={a.id} name={a.name} lat={a.lat} lng={a.lng} mapsUrl={mapsSearch(a.name + ", " + (found?.data?.label || a.city))} />
             <div className="text-xs font-semibold uppercase tracking-wider text-accent">{a.category} · {a.city}</div>
             <h3 className="mt-1 text-xl font-bold">{a.name}</h3>
             <p className="mt-2 text-sm text-muted-foreground">{a.blurb}</p>
             {a.detailsUrl && <a className="mt-3 inline-block text-sm underline" href={a.detailsUrl} target="_blank" rel="noreferrer">View place source</a>}
+            <div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><a href={mapsDirections(`${a.lat},${a.lng}`)} target="_blank" rel="noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button><Button asChild size="sm" variant="outline"><a href={mapsSearch(a.name + ", " + (found?.data?.label || a.city))} target="_blank" rel="noreferrer">Google Maps</a></Button></div>
             <div className="mt-4 flex justify-between text-sm">
               <span>{a.priceGBP === undefined ? "Admission price not available" : a.priceGBP === 0 ? "Free" : `£${a.priceGBP}`}</span>
               <span>{a.rating === undefined ? "No rating data" : `★ ${a.rating}`}</span>

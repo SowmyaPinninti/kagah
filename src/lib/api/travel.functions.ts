@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { discoverFood } from "@/services/food-discovery";
+import { findPlacePhoto } from "@/services/place-photos";
 import { runAgent } from "@/services/agent";
 import { lookupLocation } from "@/services/location";
 import { findNearbyAttractions } from "@/services/attractions";
@@ -56,3 +58,15 @@ export const compareTransport = createServerFn({ method: "POST" })
       return { from: origin.data, to: destination.data, road: null, roadError: "Road routing is temporarily unavailable. You can still check the travel providers below." };
     }
   });
+
+const FoodCat = z.enum(["all", "indian", "british", "world", "dessert", "gelato", "waffles"]);
+export const nearbyFood = createServerFn({ method: "POST" })
+  .inputValidator((i: unknown) => z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), category: FoodCat }).parse(i))
+  .handler(async ({ data }) => discoverFood(data.lat, data.lng, data.category));
+
+export const loadPlacePhoto = createServerFn({ method: "POST" })
+  .inputValidator((i: unknown) => z.object({
+    title: z.string().min(1).max(250), pageId: z.number().int().positive().optional(),
+    lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional(), dish: z.boolean().default(false),
+  }).parse(i))
+  .handler(async ({ data }) => findPlacePhoto(data));

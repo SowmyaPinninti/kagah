@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
+import { mapsDirections } from "@/services/maps-links";
 import "leaflet/dist/leaflet.css";
 
 export interface MapPin { lat: number; lng: number; label: string; kind?: "attraction" | "food" | "place" }
@@ -21,8 +22,13 @@ export default function MapView({ pins, center }: { pins: MapPin[]; center?: [nu
     const g = layer.current; if (!g || !map.current) return;
     g.clearLayers();
     pins.forEach((p) => {
-      const label = document.createElement("span");
-      label.textContent = p.label;
+      const label = document.createElement("div");
+      const title = document.createElement("strong"); title.textContent = p.label; label.append(title);
+      if (p.kind !== "place") {
+        const link = document.createElement("a");
+        link.textContent = "Directions in Google Maps ↗"; link.href = mapsDirections(`${p.lat},${p.lng}`);
+        link.target = "_blank"; link.rel = "noreferrer"; link.style.display = "block"; label.append(link);
+      }
       L.circleMarker([p.lat, p.lng], {
       radius: 8, weight: 2, color: "oklch(0.97473 0.01103 303.115)", fillOpacity: 0.9,
       fillColor: p.kind === "food" ? "oklch(0.82724 0.13153 331.532)" : p.kind === "place" ? "oklch(0.76787 0.13219 294.446)" : "oklch(0.87478 0.11253 210.327)",
