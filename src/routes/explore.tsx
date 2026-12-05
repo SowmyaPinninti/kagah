@@ -6,6 +6,7 @@ import { SourceBadge } from "@/components/kagah/SourceBadge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { locate, nearbyAttractions } from "@/lib/api/travel.functions";
+import { referenceAttractions } from "@/services/attraction-reference";
 import { requestApproximateLocation } from "@/lib/device-location";
 import type { Attraction, GeoLocation, Sourced, DataSource } from "@/services/types";
 
@@ -38,7 +39,9 @@ function Explore() {
       const result = await nearbyAttractions({ data: { lat: location.lat, lng: location.lng, categories: [] } });
       setItems(result.data); setSource(result.source); setProvider(result.provider);
     } catch {
-      setError("Attractions are temporarily unavailable for this location. Try again.");
+      const fallback = referenceAttractions(location.lat, location.lng);
+      if (fallback) { setItems(fallback.data); setSource(fallback.source); setProvider(fallback.provider); }
+      else { setItems([]); setProvider(""); setError("Attractions are temporarily unavailable for this location. Try again."); }
     } finally { setBusy(false); }
   };
 
@@ -68,12 +71,12 @@ function Explore() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="text-4xl font-bold">Explore</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Find real places around a UK town, city or postcode. Attraction data is sourced from OpenStreetMap.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Find real places around a UK town, city or postcode. Attractions are sourced from OpenStreetMap, Wikipedia or labelled reference data.</p>
       <form className="mt-5 flex max-w-xl gap-2" onSubmit={(e) => { e.preventDefault(); void search(); }}>
         <Input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="UK destination or postcode" maxLength={100} placeholder="e.g. Shrewsbury or SW1A 1AA" />
         <Button type="submit" disabled={busy || query.trim().length < 2}>{busy ? "Searching…" : "Search"}</Button>
       </form>
-      <div className="mt-3 flex flex-wrap items-center gap-3"><Button type="button" variant="outline" disabled={busy} onClick={() => void search(true)}>Use my location</Button><p className="text-xs text-muted-foreground">Only with your permission. Approximate coordinates are sent to Kagah and OpenStreetMap’s place-search service to find nearby attractions.</p></div>
+      <div className="mt-3 flex flex-wrap items-center gap-3"><Button type="button" variant="outline" disabled={busy} onClick={() => void search(true)}>Use my location</Button><p className="text-xs text-muted-foreground">Only with your permission. Approximate coordinates are sent to Kagah and OpenStreetMap or Wikipedia place-search services to find nearby attractions.</p></div>
       <div className="mt-6 flex flex-wrap gap-2">
         <Link to="/explore" search={{}} className={`rounded-full border px-4 py-2 text-sm ${!category ? "bg-primary text-primary-foreground" : "bg-card"}`}>All</Link>
         {CATEGORIES.map((c) => (
@@ -82,8 +85,9 @@ function Explore() {
       </div>
       {found?.data && <p role="status" className="mt-4 flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={found.source} /> {found.data.label} · {found.provider}</p>}
       {provider && <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><SourceBadge source={source} /> {visibleItems.length} places · {provider}</div>}
+      {source === "reference" && provider && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-border p-3"><p role="status" className="text-sm text-muted-foreground">Live results unavailable. Showing a small set of source-linked reference landmarks, not a complete live listing.</p><Button type="button" variant="outline" disabled={busy} onClick={() => { if (found?.data) void loadAttractions(found.data); }}>Try live again</Button></div>}
       {busy && found?.data && <p role="status" className="mt-4 text-sm text-muted-foreground">Looking up nearby attractions…</p>}
-      {error && <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 p-3"><p role="alert" className="text-sm text-destructive">{error}</p>{found?.data && <Button type="button" variant="outline" disabled={busy} onClick={() => { if (found.data) void loadAttractions(found.data); }}>Retry attractions</Button>}</div>}
+      {error && <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 p-3"><p role="alert" className="text-sm text-destructive">{error}</p>{found?.data && <Button type="button" variant="outline" disabled={busy} onClick={() => { if (found.data) void loadAttractions(found.data); }}>Retry attractions</Button>}{found?.data && <a className="text-sm underline" href={`https://www.openstreetmap.org/#map=13/${found.data.lat}/${found.data.lng}`} target="_blank" rel="noreferrer">Browse the area on OpenStreetMap</a>}</div>}
       {!error && provider && visibleItems.length === 0 && <p className="mt-5 text-sm text-muted-foreground">No matching places returned within 5 km. Try another category or destination.</p>}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visibleItems.map((a) => (
@@ -91,6 +95,7 @@ function Explore() {
             <div className="text-xs font-semibold uppercase tracking-wider text-accent">{a.category} · {a.city}</div>
             <h3 className="mt-1 text-xl font-bold">{a.name}</h3>
             <p className="mt-2 text-sm text-muted-foreground">{a.blurb}</p>
+            {a.detailsUrl && <a className="mt-3 inline-block text-sm underline" href={a.detailsUrl} target="_blank" rel="noreferrer">View place source</a>}
             <div className="mt-4 flex justify-between text-sm">
               <span>{a.priceGBP === undefined ? "Admission price not available" : a.priceGBP === 0 ? "Free" : `£${a.priceGBP}`}</span>
               <span>{a.rating === undefined ? "No rating data" : `★ ${a.rating}`}</span>
@@ -98,7 +103,7 @@ function Explore() {
           </article>
         ))}
       </div>
-      <p className="mt-8 text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. © OpenStreetMap contributors · Results are limited to named mapped places within 5 km; coverage and results may be incomplete. OpenStreetMap data is community-maintained. Opening hours, admission prices and ratings are not verified here.</p>
+      <p className="mt-8 text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. © OpenStreetMap contributors · Wikipedia landmark data: <a className="underline" href="https://en.wikipedia.org/">Wikipedia</a> · Results are limited to named mapped places within 5 km; coverage and results may be incomplete. OpenStreetMap data is community-maintained. Opening hours, admission prices and ratings are not verified here.</p>
     </div>
   );
 }

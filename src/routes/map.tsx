@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SourceBadge } from "@/components/kagah/SourceBadge";
 import { locate, nearbyAttractions } from "@/lib/api/travel.functions";
+import { referenceAttractions } from "@/services/attraction-reference";
 import { requestApproximateLocation } from "@/lib/device-location";
 import type { Attraction, GeoLocation, Sourced } from "@/services/types";
 
@@ -37,7 +38,11 @@ function MapPage() {
       const result = await nearbyAttractions({ data: { lat: location.lat, lng: location.lng, categories: [] } });
       if (id === requestId.current) setAttractions(result);
     } catch {
-      if (id === requestId.current) setError("Attractions are temporarily unavailable for this location. Try again.");
+      if (id === requestId.current) {
+        const fallback = referenceAttractions(location.lat, location.lng);
+        if (fallback) setAttractions(fallback);
+        else { setAttractions(null); setError("Attractions are temporarily unavailable for this location. Try again."); }
+      }
     } finally { if (id === requestId.current) setBusy(false); }
   }, []);
 
@@ -89,9 +94,10 @@ function MapPage() {
         <Input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="UK destination or postcode" maxLength={100} placeholder="e.g. Oxford or SW1A 1AA" />
         <Button type="submit" disabled={busy || query.trim().length < 2}>{busy ? "Searching…" : "Find"}</Button>
       </form>
-      <div className="flex flex-wrap items-center gap-3"><Button type="button" variant="outline" disabled={busy} onClick={() => void search(null)}>Use my location</Button><p className="text-xs text-muted-foreground">Only with your permission. Approximate coordinates are sent to Kagah and OpenStreetMap’s place-search service to find nearby attractions.</p></div>
+      <div className="flex flex-wrap items-center gap-3"><Button type="button" variant="outline" disabled={busy} onClick={() => void search(null)}>Use my location</Button><p className="text-xs text-muted-foreground">Only with your permission. Approximate coordinates are sent to Kagah and OpenStreetMap or Wikipedia place-search services to find nearby attractions.</p></div>
       {found?.data && <div role="status" className="flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={found.source} /> {found.data.label} · {found.provider}</div>}
       {attractions && <div className="flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={attractions.source} /> {attractions.data.length} mapped attractions · {attractions.provider}</div>}
+      {attractions?.source === "reference" && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3"><p role="status" className="text-sm text-muted-foreground">Live results unavailable. Showing a small set of source-linked reference landmarks.</p><Button type="button" variant="outline" disabled={busy} onClick={() => { if (found?.data) void loadAttractions(found.data, ++requestId.current); }}>Try live again</Button><ul className="flex flex-wrap gap-3 text-sm">{attractions.data.map(a => <li key={a.id}><a className="underline" href={a.detailsUrl} target="_blank" rel="noreferrer">{a.name}</a></li>)}</ul></div>}
       {busy && found?.data && <p className="text-sm text-muted-foreground">Loading nearby attractions…</p>}
       {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="text-sm text-destructive">{error}</p>{found?.data && <Button type="button" variant="outline" disabled={busy} onClick={() => { if (found.data) void loadAttractions(found.data, ++requestId.current); }}>Retry attractions</Button>}</div>}
       <div className="h-[65vh] overflow-hidden rounded-xl border border-border shadow-card">
@@ -99,7 +105,7 @@ function MapPage() {
           <Suspense fallback={<div className="h-full animate-pulse bg-muted" />}><MapView pins={pins} {...(center ? { center } : {})} /></Suspense>
         </ClientOnly>
       </div>
-      <p className="text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. Map tiles and nearby place data use OpenStreetMap. © OpenStreetMap contributors. Results are limited to named mapped places within 5 km; coverage may be incomplete. Place details, opening hours, admission prices and ratings may be incomplete and are not verified by Kagah.</p>
+      <p className="text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. Map tiles use OpenStreetMap. © OpenStreetMap contributors. Nearby places may also come from Wikipedia or labelled reference data. Results are limited to named mapped places within 5 km; coverage may be incomplete. Place details, opening hours, admission prices and ratings may be incomplete and are not verified by Kagah.</p>
     </div>
   );
 }
