@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CATEGORIES } from "@/components/kagah/categories";
+import { TransportComparison } from "@/components/kagah/TransportComparison";
 import { BudgetCard } from "@/components/kagah/ResultCards";
 import { SourceBadge } from "@/components/kagah/SourceBadge";
 import { planTrip } from "@/lib/api/travel.functions";
@@ -82,6 +83,7 @@ function Planner() {
           </div>
         )}
       </section>
+      <TransportComparison />
     </div>
   );
 }

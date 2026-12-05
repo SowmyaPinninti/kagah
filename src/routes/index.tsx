@@ -30,6 +30,7 @@ function Home() {
             <Input value={q} onChange={(e) => setQ(e.target.value)} aria-label="UK destination or postcode" maxLength={100} placeholder="e.g. Shrewsbury, Oxford or EH1 1YZ" className="h-12 border-0 text-base text-foreground shadow-none focus-visible:ring-2" />
             <Button type="submit" disabled={q.trim().length < 2} variant="hero" size="lg" className="h-12">Search</Button>
           </form>
+          <Link to="/explore" search={{}} className="mt-4 inline-flex text-sm font-medium text-accent underline underline-offset-4">Explore near me →</Link>
         </div>
       </section>
       <section className="mx-auto max-w-6xl px-4 py-16">

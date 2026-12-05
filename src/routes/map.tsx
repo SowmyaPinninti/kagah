@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SourceBadge } from "@/components/kagah/SourceBadge";
 import { locate, nearbyAttractions } from "@/lib/api/travel.functions";
+import { requestApproximateLocation } from "@/lib/device-location";
 import type { Attraction, GeoLocation, Sourced } from "@/services/types";
 
 const MapView = lazy(() => import("@/components/kagah/MapView"));
@@ -30,18 +31,23 @@ function MapPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const search = useCallback(async (value: string) => {
+  const search = useCallback(async (value: string | null) => {
     const id = ++requestId.current;
     setError(""); setFound(null); setAttractions(null);
-    if (value.trim().length < 2) { setBusy(false); return; }
+    if (value !== null && value.trim().length < 2) { setBusy(false); return; }
     setBusy(true);
     try {
-      const location = await locate({ data: { query: value.trim() } });
+      const location: Sourced<GeoLocation | null> = value === null
+        ? { source: "live", provider: "Device location (approximate)", data: {
+            query: "", label: "Near your location", region: "", ...await requestApproximateLocation(),
+          } }
+        : await locate({ data: { query: value.trim() } });
       if (id !== requestId.current) return;
       if (!location.data) {
         setError("Location not found. Try another UK town, city or full postcode.");
         return;
       }
+      if (value === null) setQuery("");
       setFound(location);
       const result = await nearbyAttractions({ data: { lat: location.data.lat, lng: location.data.lng, categories: [] } });
       if (id === requestId.current) setAttractions(result);
@@ -69,10 +75,12 @@ function MapPage() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6">
+      <h1 className="text-3xl font-bold">Explore the map</h1>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void search(query); }}>
         <Input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="UK destination or postcode" maxLength={100} placeholder="e.g. Oxford or SW1A 1AA" />
         <Button type="submit" disabled={busy || query.trim().length < 2}>{busy ? "Searching…" : "Find"}</Button>
       </form>
+      <div className="flex flex-wrap items-center gap-3"><Button type="button" variant="outline" disabled={busy} onClick={() => void search(null)}>Use my location</Button><p className="text-xs text-muted-foreground">Only with your permission. Approximate coordinates are sent to Kagah and OpenStreetMap’s place-search service to find nearby attractions.</p></div>
       {found?.data && <div role="status" className="flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={found.source} /> {found.data.label} · {found.provider}</div>}
       {attractions && <div className="flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={attractions.source} /> {attractions.data.length} mapped attractions · {attractions.provider}</div>}
       {busy && found?.data && <p className="text-sm text-muted-foreground">Loading nearby attractions…</p>}

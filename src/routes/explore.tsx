@@ -6,6 +6,7 @@ import { SourceBadge } from "@/components/kagah/SourceBadge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { locate, nearbyAttractions } from "@/lib/api/travel.functions";
+import { requestApproximateLocation } from "@/lib/device-location";
 import type { Attraction, GeoLocation, Sourced, DataSource } from "@/services/types";
 
 const Cat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife"]);
@@ -31,15 +32,20 @@ function Explore() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const search = async () => {
-    if (busy || query.trim().length < 2) return;
+  const search = async (useDevice = false) => {
+    if (busy || (!useDevice && query.trim().length < 2)) return;
     setBusy(true); setError(""); setItems([]); setProvider(""); setFound(null);
     try {
-      const location = await locate({ data: { query: query.trim() } });
+      const location: Sourced<GeoLocation | null> = useDevice
+        ? { source: "live", provider: "Device location (approximate)", data: {
+            query: "", label: "Near your location", region: "", ...await requestApproximateLocation(),
+          } }
+        : await locate({ data: { query: query.trim() } });
       if (!location.data) {
         setError("We couldn't find that location. Try another UK town, city or full postcode.");
         return;
       }
+      if (useDevice) setQuery("");
       setFound(location);
       const result = await nearbyAttractions({ data: {
         lat: location.data.lat, lng: location.data.lng,
@@ -61,6 +67,7 @@ function Explore() {
         <Input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="UK destination or postcode" maxLength={100} placeholder="e.g. Shrewsbury or SW1A 1AA" />
         <Button type="submit" disabled={busy || query.trim().length < 2}>{busy ? "Searching…" : "Search"}</Button>
       </form>
+      <div className="mt-3 flex flex-wrap items-center gap-3"><Button type="button" variant="outline" disabled={busy} onClick={() => void search(true)}>Use my location</Button><p className="text-xs text-muted-foreground">Only with your permission. Approximate coordinates are sent to Kagah and OpenStreetMap’s place-search service to find nearby attractions.</p></div>
       <div className="mt-6 flex flex-wrap gap-2">
         <Link to="/explore" search={{}} className={`rounded-full border px-4 py-2 text-sm ${!category ? "bg-primary text-primary-foreground" : "bg-card"}`}>All</Link>
         {CATEGORIES.map((c) => (

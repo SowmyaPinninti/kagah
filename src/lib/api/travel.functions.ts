@@ -4,6 +4,7 @@ import { runAgent } from "@/services/agent";
 import { lookupLocation } from "@/services/location";
 import { findNearbyAttractions } from "@/services/attractions";
 import { generateItinerary } from "@/services/itinerary";
+import { getRoadRoute } from "@/services/road-route";
 import { searchTransport } from "@/services/transport";
 import { validateTripDates } from "@/services/budget";
 
@@ -35,4 +36,23 @@ export const planTrip = createServerFn({ method: "POST" })
     const transport = origin ? searchTransport(origin, data.destination) : null;
     const fare = transport?.data.find((t) => t.mode === "train")?.fareGBP ?? 0;
     return { source: "mock" as const, itinerary: generateItinerary(req, fare), transport: transport?.data ?? [] };
+  });
+
+export const compareTransport = createServerFn({ method: "POST" })
+  .inputValidator((i: unknown) => z.object({
+    from: z.string().trim().min(2).max(100),
+    to: z.string().trim().min(2).max(100),
+  }).parse(i))
+  .handler(async ({ data }) => {
+    const [origin, destination] = await Promise.all([lookupLocation(data.from), lookupLocation(data.to)]);
+    if (!origin.data || !destination.data) throw new Error("Could not find both locations. Try UK towns, cities or full postcodes.");
+    if (origin.data.lat === destination.data.lat && origin.data.lng === destination.data.lng) {
+      throw new Error("Choose different starting and destination locations.");
+    }
+    try {
+      const road = await getRoadRoute(origin.data, destination.data);
+      return { from: origin.data, to: destination.data, road, roadError: null };
+    } catch {
+      return { from: origin.data, to: destination.data, road: null, roadError: "Road routing is temporarily unavailable. You can still check the travel providers below." };
+    }
   });
