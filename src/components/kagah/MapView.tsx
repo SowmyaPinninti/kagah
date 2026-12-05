@@ -21,8 +21,8 @@ export default function MapView({ pins, center }: { pins: MapPin[]; center?: [nu
     const g = layer.current; if (!g || !map.current) return;
     g.clearLayers();
     pins.forEach((p) => L.circleMarker([p.lat, p.lng], {
-      radius: 8, weight: 2, color: "#fff", fillOpacity: 0.9,
-      fillColor: p.kind === "food" ? "oklch(0.68 0.15 40)" : p.kind === "place" ? "oklch(0.55 0.08 230)" : "oklch(0.36 0.07 160)",
+      radius: 8, weight: 2, color: "oklch(0.97473 0.01103 303.115)", fillOpacity: 0.9,
+      fillColor: p.kind === "food" ? "oklch(0.82724 0.13153 331.532)" : p.kind === "place" ? "oklch(0.76787 0.13219 294.446)" : "oklch(0.87478 0.11253 210.327)",
     }).bindPopup(p.label).addTo(g));
     if (center) map.current.setView(center, 12);
   }, [pins, center]);

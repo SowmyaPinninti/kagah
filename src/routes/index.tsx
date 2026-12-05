@@ -20,14 +20,14 @@ function Home() {
   const nav = useNavigate();
   return (
     <>
-      <section className="bg-hero text-primary-foreground">
+      <section className="bg-hero text-foreground">
         <div className="mx-auto max-w-6xl px-4 py-20 md:py-32">
           <p className="mb-4 text-sm font-semibold uppercase tracking-widest text-accent">England · Scotland · Wales · Northern Ireland</p>
           <h1 className="max-w-3xl text-5xl font-bold leading-[1.05] md:text-7xl">Find your next corner of the UK.</h1>
-          <p className="mt-6 max-w-xl text-lg opacity-80">Search a town, city or postcode — then let Kagah plan the days around what you love.</p>
+          <p className="mt-6 max-w-xl text-lg text-muted-foreground">Search a town, city or postcode — then let Kagah plan the days around what you love.</p>
           <form className="mt-10 flex max-w-xl flex-col gap-2 rounded-2xl bg-card p-2 shadow-card sm:flex-row"
             onSubmit={(e) => { e.preventDefault(); if (q.trim()) void nav({ to: "/map", search: { q: q.trim() } }); }}>
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. York, Lake District or EH1 1YZ" className="h-12 border-0 text-base text-foreground shadow-none focus-visible:ring-0" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. York, Lake District or EH1 1YZ" className="h-12 border-0 text-base text-foreground shadow-none focus-visible:ring-2" />
             <Button type="submit" variant="hero" size="lg" className="h-12">Search</Button>
           </form>
         </div>
@@ -42,8 +42,8 @@ function Home() {
           ))}
         </div>
         <div className="mt-12 grid gap-4 md:grid-cols-2">
-          <Link to="/planner" className="rounded-2xl bg-secondary p-8"><h3 className="text-2xl font-bold">Plan a trip →</h3><p className="mt-2 text-muted-foreground">Dates, budget, interests — get a day-by-day plan.</p></Link>
-          <Link to="/assistant" className="rounded-2xl bg-primary p-8 text-primary-foreground"><h3 className="text-2xl font-bold">Ask the assistant →</h3><p className="mt-2 opacity-80">Chat about where to go, eat and how to get there.</p></Link>
+          <Link to="/planner" className="rounded-2xl border border-border bg-secondary p-8"><h3 className="text-2xl font-bold text-accent">Plan a trip →</h3><p className="mt-2 text-muted-foreground">Dates, budget, interests — get a day-by-day plan.</p></Link>
+          <Link to="/assistant" className="rounded-2xl border border-border bg-aurora-card p-8 text-foreground"><h3 className="text-2xl font-bold text-primary">Ask the assistant →</h3><p className="mt-2 text-muted-foreground">Chat about where to go, eat and how to get there.</p></Link>
         </div>
       </section>
     </>
