@@ -20,6 +20,7 @@ export function TransportComparison() {
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [quotes,setQuotes]=useState<Record<string,string>>({});
   const [consumption, setConsumption] = useState("6.5");
   const [fuelPrice, setFuelPrice] = useState("1.45");
   const route = result?.road?.data;
@@ -30,11 +31,12 @@ export function TransportComparison() {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy || from.trim().length < 2 || to.trim().length < 2) return;
-    setBusy(true); setError(""); setResult(null);
+    setBusy(true); setError(""); setResult(null); setQuotes({});
     try { setResult(await compareTransport({ data: { from, to } })); }
     catch (e) { setError(e instanceof Error ? e.message : "Couldn't compare routes. Try again."); }
     finally { setBusy(false); }
   };
+  const comparable=providers.filter(p=>quotes[p.mode]?.trim() && Number.isFinite(Number(quotes[p.mode])) && Number(quotes[p.mode])>=0).map(p=>({mode:p.mode,cost:Number(quotes[p.mode])})).sort((a,b)=>a.cost-b.cost);
   return (
     <section id="transport" className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-card lg:col-span-2">
       <div><h2 className="text-2xl font-bold">Compare ways to travel</h2>
@@ -61,10 +63,12 @@ export function TransportComparison() {
           <p className="text-xs text-muted-foreground">Editable assumptions, not live fuel prices. Excludes parking, tolls, ferry fees and other vehicle costs.</p>
         </article>}
       </div>}
+      {result&&<p className="text-sm text-muted-foreground">Enter actual one-way total quotes from the providers below to compare like-for-like costs. {comparable.length>=2 && <strong>Lowest entered quote: {comparable[0]!.mode} (£{comparable[0]!.cost.toFixed(2)}).</strong>}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {providers.map(p => <article key={p.mode} className="rounded-xl border border-border bg-background p-4">
           <h3 className="font-bold">{p.mode}</h3><p className="my-2 text-sm text-muted-foreground">Check journey times, availability and quotes directly. Not retrieved by Kagah.</p>
           <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-accent underline">Check {p.name} ↗</a>
+          {result&&<label className="mt-3 block text-sm">Your total quote (£)<Input type="number" min={0} step="0.01" value={quotes[p.mode]??""} onChange={e=>setQuotes(q=>({...q,[p.mode]:e.target.value}))} placeholder="Enter verified provider quote"/></label>}
         </article>)}
       </div>
       <p className="text-xs text-muted-foreground">Routes: <a href="https://routing.openstreetmap.de/about.html" className="underline">FOSSGIS / OSRM</a>. © <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap" className="underline">Fix the map</a>. Search coordinates are sent to the routing provider, which may log requests. Provider quotes and this fuel estimate are not included in the separate sample trip budget, which still uses illustrative transport assumptions.</p>

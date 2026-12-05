@@ -1,4 +1,5 @@
 import { discoverTripPlaces } from "@/services/trip-discovery";
+import { discoverEvents } from "@/services/events";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { discoverFood } from "@/services/food-discovery";
@@ -75,3 +76,7 @@ export const loadPlacePhoto = createServerFn({ method: "POST" })
 export const nearbyTripPlaces = createServerFn({method:"POST"})
   .inputValidator((i:unknown)=>z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),kind:z.enum(["stays","shopping","events"])}).parse(i))
   .handler(async ({data})=>discoverTripPlaces(data.lat,data.lng,data.kind));
+
+export const upcomingEvents = createServerFn({method:"POST"})
+  .inputValidator((i:unknown)=>z.object({city:z.string().trim().min(2).max(100),keyword:z.string().trim().max(100)}).parse(i))
+  .handler(async ({data})=>discoverEvents(data.city,data.keyword,(globalThis as {process?:{env?:Record<string,string|undefined>}}).process?.env?.TICKETMASTER_API_KEY));
