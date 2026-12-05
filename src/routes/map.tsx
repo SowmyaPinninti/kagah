@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SourceBadge } from "@/components/kagah/SourceBadge";
-import { locate } from "@/server/travel.functions";
+import { locate } from "@/lib/api/travel.functions";
 import { MOCK_ATTRACTIONS, MOCK_RESTAURANTS } from "@/services/mockData";
 import type { GeoLocation, DataSource } from "@/services/types";
 

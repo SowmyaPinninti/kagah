@@ -30,5 +30,5 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Architecture
-- Travel tools live in `src/services/` as plain, framework-free functions; UI never imports a third-party API directly — it calls server functions in `src/server/*.functions.ts`. Why: keeps keys server-side and lets an LLM orchestrator reuse the same tools.
+- Travel tools live in `src/services/` as plain, framework-free functions; UI never imports a third-party API directly — it calls server functions in `src/lib/api/*.functions.ts`. Why: keeps keys server-side and lets an LLM orchestrator reuse the same tools.
 - Every tool result carries `source: "mock" | "live"` and the UI shows it. Why: never present sample data as live.

@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { CATEGORIES } from "@/components/kagah/categories";
 import { BudgetCard } from "@/components/kagah/ResultCards";
 import { SourceBadge } from "@/components/kagah/SourceBadge";
-import { planTrip } from "@/server/travel.functions";
+import { planTrip } from "@/lib/api/travel.functions";
 import { MOCK_PLACES } from "@/services/mockData";
 import type { AttractionCategory } from "@/services/types";
 

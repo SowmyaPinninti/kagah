@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ResultCard } from "@/components/kagah/ResultCards";
-import { askAssistant } from "@/server/travel.functions";
+import { askAssistant } from "@/lib/api/travel.functions";
 import type { AgentCard } from "@/services/types";
 
 export const Route = createFileRoute("/assistant")({
