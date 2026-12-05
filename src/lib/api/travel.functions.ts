@@ -2,11 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { runAgent } from "@/services/agent";
 import { lookupLocation } from "@/services/location";
+import { findNearbyAttractions } from "@/services/attractions";
 import { generateItinerary } from "@/services/itinerary";
 import { searchTransport } from "@/services/transport";
 import { validateTripDates } from "@/services/budget";
 
-/** Backend boundary: the UI only calls these. Future LLM/API keys are read from process.env inside handlers. */
 export const askAssistant = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({ message: z.string().min(1).max(1000) }).parse(i))
   .handler(async ({ data }) => runAgent(data.message));
@@ -15,7 +15,15 @@ export const locate = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({ query: z.string().min(1).max(100) }).parse(i))
   .handler(async ({ data }) => lookupLocation(data.query));
 
-const Cat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife"]);
+const AttractionCat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife"]);
+export const nearbyAttractions = createServerFn({ method: "POST" })
+  .inputValidator((i: unknown) => z.object({
+    lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180),
+    categories: z.array(AttractionCat).max(6).default([]),
+  }).parse(i))
+  .handler(async ({ data }) => findNearbyAttractions(data.lat, data.lng, data.categories));
+
+const Cat = AttractionCat;
 export const planTrip = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({
     destination: z.string().min(1), origin: z.string().optional(), startDate: z.string(), endDate: z.string(),
