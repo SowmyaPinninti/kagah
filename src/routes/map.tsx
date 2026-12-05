@@ -31,6 +31,16 @@ function MapPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const loadAttractions = useCallback(async (location: GeoLocation, id: number) => {
+    setBusy(true); setError("");
+    try {
+      const result = await nearbyAttractions({ data: { lat: location.lat, lng: location.lng, categories: [] } });
+      if (id === requestId.current) setAttractions(result);
+    } catch {
+      if (id === requestId.current) setError("Attractions are temporarily unavailable for this location. Try again.");
+    } finally { if (id === requestId.current) setBusy(false); }
+  }, []);
+
   const search = useCallback(async (value: string | null) => {
     const id = ++requestId.current;
     setError(""); setFound(null); setAttractions(null);
@@ -49,14 +59,13 @@ function MapPage() {
       }
       if (value === null) setQuery("");
       setFound(location);
-      const result = await nearbyAttractions({ data: { lat: location.data.lat, lng: location.data.lng, categories: [] } });
-      if (id === requestId.current) setAttractions(result);
+      await loadAttractions(location.data, id);
     } catch (e) {
       if (id === requestId.current) setError(e instanceof Error ? e.message : "Map search failed. Please try again.");
     } finally {
       if (id === requestId.current) setBusy(false);
     }
-  }, []);
+  }, [loadAttractions]);
   useEffect(() => {
     setQuery(q ?? "");
     void search(q ?? "");
@@ -84,13 +93,13 @@ function MapPage() {
       {found?.data && <div role="status" className="flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={found.source} /> {found.data.label} · {found.provider}</div>}
       {attractions && <div className="flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={attractions.source} /> {attractions.data.length} mapped attractions · {attractions.provider}</div>}
       {busy && found?.data && <p className="text-sm text-muted-foreground">Loading nearby attractions…</p>}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <div className="flex flex-wrap items-center gap-3"><p role="alert" className="text-sm text-destructive">{error}</p>{found?.data && <Button type="button" variant="outline" disabled={busy} onClick={() => { if (found.data) void loadAttractions(found.data, ++requestId.current); }}>Retry attractions</Button>}</div>}
       <div className="h-[65vh] overflow-hidden rounded-xl border border-border shadow-card">
         <ClientOnly fallback={<div className="h-full animate-pulse bg-muted" />}>
           <Suspense fallback={<div className="h-full animate-pulse bg-muted" />}><MapView pins={pins} {...(center ? { center } : {})} /></Suspense>
         </ClientOnly>
       </div>
-      <p className="text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. Map tiles and nearby place data use OpenStreetMap. © OpenStreetMap contributors. Place details, opening hours, admission prices and ratings may be incomplete and are not verified by Kagah.</p>
+      <p className="text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. Map tiles and nearby place data use OpenStreetMap. © OpenStreetMap contributors. Results are limited to named mapped places within 5 km; coverage may be incomplete. Place details, opening hours, admission prices and ratings may be incomplete and are not verified by Kagah.</p>
     </div>
   );
 }

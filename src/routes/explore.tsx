@@ -32,6 +32,16 @@ function Explore() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const loadAttractions = async (location: GeoLocation) => {
+    setError(""); setBusy(true);
+    try {
+      const result = await nearbyAttractions({ data: { lat: location.lat, lng: location.lng, categories: [] } });
+      setItems(result.data); setSource(result.source); setProvider(result.provider);
+    } catch {
+      setError("Attractions are temporarily unavailable for this location. Try again.");
+    } finally { setBusy(false); }
+  };
+
   const search = async (useDevice = false) => {
     if (busy || (!useDevice && query.trim().length < 2)) return;
     setBusy(true); setError(""); setItems([]); setProvider(""); setFound(null);
@@ -47,11 +57,7 @@ function Explore() {
       }
       if (useDevice) setQuery("");
       setFound(location);
-      const result = await nearbyAttractions({ data: {
-        lat: location.data.lat, lng: location.data.lng,
-        categories: [],
-      } });
-      setItems(result.data); setSource(result.source); setProvider(result.provider);
+      await loadAttractions(location.data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     } finally { setBusy(false); }
@@ -76,8 +82,9 @@ function Explore() {
       </div>
       {found?.data && <p role="status" className="mt-4 flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={found.source} /> {found.data.label} · {found.provider}</p>}
       {provider && <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><SourceBadge source={source} /> {visibleItems.length} places · {provider}</div>}
-      {error && <p role="alert" className="mt-5 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
-      {!error && provider && visibleItems.length === 0 && <p className="mt-5 text-sm text-muted-foreground">No mapped places found in this category within 5 km. Try another category or destination.</p>}
+      {busy && found?.data && <p role="status" className="mt-4 text-sm text-muted-foreground">Looking up nearby attractions…</p>}
+      {error && <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 p-3"><p role="alert" className="text-sm text-destructive">{error}</p>{found?.data && <Button type="button" variant="outline" disabled={busy} onClick={() => { if (found.data) void loadAttractions(found.data); }}>Retry attractions</Button>}</div>}
+      {!error && provider && visibleItems.length === 0 && <p className="mt-5 text-sm text-muted-foreground">No matching places returned within 5 km. Try another category or destination.</p>}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visibleItems.map((a) => (
           <article key={a.id} className="rounded-xl border border-border bg-card p-5 shadow-card">
@@ -91,7 +98,7 @@ function Explore() {
           </article>
         ))}
       </div>
-      <p className="mt-8 text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. © OpenStreetMap contributors · OpenStreetMap data is community-maintained. Opening hours, admission prices and ratings are not verified here.</p>
+      <p className="mt-8 text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. © OpenStreetMap contributors · Results are limited to named mapped places within 5 km; coverage and results may be incomplete. OpenStreetMap data is community-maintained. Opening hours, admission prices and ratings are not verified here.</p>
     </div>
   );
 }
