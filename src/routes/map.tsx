@@ -1,11 +1,11 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SourceBadge } from "@/components/kagah/SourceBadge";
 import { locate, nearbyAttractions } from "@/lib/api/travel.functions";
-import type { Attraction, GeoLocation, DataSource } from "@/services/types";
+import type { Attraction, GeoLocation, Sourced } from "@/services/types";
 
 const MapView = lazy(() => import("@/components/kagah/MapView"));
 
@@ -24,53 +24,65 @@ export const Route = createFileRoute("/map")({
 function MapPage() {
   const { q } = Route.useSearch();
   const [query, setQuery] = useState(q ?? "");
-  const [found, setFound] = useState<GeoLocation | null>(null);
-  const [places, setPlaces] = useState<Attraction[]>([]);
-  const [source, setSource] = useState<DataSource>("live");
+  const [found, setFound] = useState<Sourced<GeoLocation | null> | null>(null);
+  const [attractions, setAttractions] = useState<Sourced<Attraction[]> | null>(null);
+  const requestId = useRef(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const search = async (value: string) => {
-    if (!value.trim()) return;
-    setBusy(true); setError("");
+  const search = useCallback(async (value: string) => {
+    const id = ++requestId.current;
+    setError(""); setFound(null); setAttractions(null);
+    if (value.trim().length < 2) { setBusy(false); return; }
+    setBusy(true);
     try {
       const location = await locate({ data: { query: value.trim() } });
+      if (id !== requestId.current) return;
       if (!location.data) {
-        setFound(null); setPlaces([]);
-        setError("Location not found. Try a full UK postcode, such as SW1A 1AA. Town and city name lookup is not connected yet.");
+        setError("Location not found. Try another UK town, city or full postcode.");
         return;
       }
-      setFound(location.data);
+      setFound(location);
       const result = await nearbyAttractions({ data: { lat: location.data.lat, lng: location.data.lng, categories: [] } });
-      setPlaces(result.data); setSource(result.source);
+      if (id === requestId.current) setAttractions(result);
     } catch (e) {
-      setPlaces([]);
-      setError(e instanceof Error ? e.message : "Map search failed. Please try again.");
-    } finally { setBusy(false); }
-  };
-  useEffect(() => { if (q) void search(q); }, [q]);
+      if (id === requestId.current) setError(e instanceof Error ? e.message : "Map search failed. Please try again.");
+    } finally {
+      if (id === requestId.current) setBusy(false);
+    }
+  }, []);
+  useEffect(() => {
+    setQuery(q ?? "");
+    void search(q ?? "");
+    return () => { requestId.current++; };
+  }, [q, search]);
 
-  const pins = useMemo(() => places.map((a) => ({
-    lat: a.lat, lng: a.lng, label: a.name, kind: "attraction" as const,
-  })), [places]);
+  const pins = useMemo(() => [
+    ...(found?.data ? [{ lat: found.data.lat, lng: found.data.lng, label: found.data.label, kind: "place" as const }] : []),
+    ...(attractions?.data ?? []).map((a) => ({
+      lat: a.lat, lng: a.lng, label: a.name, kind: "attraction" as const,
+    })),
+  ], [found, attractions]);
   const center = useMemo<[number, number] | undefined>(
-    () => found ? [found.lat, found.lng] : undefined, [found],
+    () => found?.data ? [found.data.lat, found.data.lng] : undefined, [found],
   );
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6">
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void search(query); }}>
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="UK postcode, e.g. SW1A 1AA" />
-        <Button type="submit" disabled={busy || !query.trim()}>{busy ? "Searching…" : "Find"}</Button>
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="UK destination or postcode" maxLength={100} placeholder="e.g. Oxford or SW1A 1AA" />
+        <Button type="submit" disabled={busy || query.trim().length < 2}>{busy ? "Searching…" : "Find"}</Button>
       </form>
-      {found && <div className="flex items-center gap-2 text-sm"><SourceBadge source={source} /> {found.label} · {places.length} mapped attractions</div>}
+      {found?.data && <div role="status" className="flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={found.source} /> {found.data.label} · {found.provider}</div>}
+      {attractions && <div className="flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={attractions.source} /> {attractions.data.length} mapped attractions · {attractions.provider}</div>}
+      {busy && found?.data && <p className="text-sm text-muted-foreground">Loading nearby attractions…</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="h-[65vh] overflow-hidden rounded-xl border border-border shadow-card">
         <ClientOnly fallback={<div className="h-full animate-pulse bg-muted" />}>
           <Suspense fallback={<div className="h-full animate-pulse bg-muted" />}><MapView pins={pins} {...(center ? { center } : {})} /></Suspense>
         </ClientOnly>
       </div>
-      <p className="text-xs text-muted-foreground">Map tiles and nearby place data use OpenStreetMap. © OpenStreetMap contributors. Place details, opening hours, admission prices and ratings may be incomplete and are not verified by Kagah.</p>
+      <p className="text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. Map tiles and nearby place data use OpenStreetMap. © OpenStreetMap contributors. Place details, opening hours, admission prices and ratings may be incomplete and are not verified by Kagah.</p>
     </div>
   );
 }

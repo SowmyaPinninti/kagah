@@ -18,8 +18,14 @@ export async function runAgent(message: string): Promise<AgentReply> {
   const cities = MOCK_PLACES.filter((p) => m.includes(p.query)).map((p) => p.label);
   const city = cities[0];
 
-  const loc = await lookupLocation(message.match(/[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/i)?.[0] ?? city ?? "");
-  if (loc.data) cards.push({ type: "location", source: loc.source, location: loc.data });
+  const locationQuery = message.match(/[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/i)?.[0] ?? city;
+  let locationUnavailable = false;
+  if (locationQuery) {
+    try {
+      const loc = await lookupLocation(locationQuery);
+      if (loc.data) cards.push({ type: "location", source: loc.source, location: loc.data });
+    } catch { locationUnavailable = true; }
+  }
 
   if (/(see|do|visit|attraction|things|castle|museum|walk|hike)/.test(m) || CATS.some((c) => m.includes(c))) {
     const r = findAttractions({ ...(city ? { city } : {}), categories: CATS.filter((c) => m.includes(c)) });
@@ -43,5 +49,5 @@ export async function runAgent(message: string): Promise<AgentReply> {
   const text = cards.length
     ? `Here's what I found${city ? ` for ${city}` : ""}. Results marked "Sample" are placeholder data, not live listings.`
     : "Try asking e.g. \"things to do in York\", \"where to eat in Bath\", \"train from London to Edinburgh\" or a postcode like SW1A 1AA.";
-  return { text, cards, engine: "rules-mock" };
+  return { text: locationUnavailable ? text + " Live location lookup is temporarily unavailable." : text, cards, engine: "rules-mock" };
 }

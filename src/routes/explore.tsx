@@ -6,7 +6,7 @@ import { SourceBadge } from "@/components/kagah/SourceBadge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { locate, nearbyAttractions } from "@/lib/api/travel.functions";
-import type { Attraction, AttractionCategory, DataSource } from "@/services/types";
+import type { Attraction, GeoLocation, Sourced, DataSource } from "@/services/types";
 
 const Cat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife"]);
 export const Route = createFileRoute("/explore")({
@@ -24,6 +24,7 @@ export const Route = createFileRoute("/explore")({
 function Explore() {
   const { category } = Route.useSearch();
   const [query, setQuery] = useState("");
+  const [found, setFound] = useState<Sourced<GeoLocation | null> | null>(null);
   const [items, setItems] = useState<Attraction[]>([]);
   const [source, setSource] = useState<DataSource>("live");
   const [provider, setProvider] = useState("");
@@ -31,17 +32,18 @@ function Explore() {
   const [busy, setBusy] = useState(false);
 
   const search = async () => {
-    if (!query.trim()) return;
-    setBusy(true); setError(""); setItems([]);
+    if (busy || query.trim().length < 2) return;
+    setBusy(true); setError(""); setItems([]); setProvider(""); setFound(null);
     try {
       const location = await locate({ data: { query: query.trim() } });
       if (!location.data) {
-        setError("We couldn't find that location. Try a full UK postcode, such as SW1A 1AA. Town and city name lookup is not connected yet.");
+        setError("We couldn't find that location. Try another UK town, city or full postcode.");
         return;
       }
+      setFound(location);
       const result = await nearbyAttractions({ data: {
         lat: location.data.lat, lng: location.data.lng,
-        categories: category ? [category as AttractionCategory] : [],
+        categories: [],
       } });
       setItems(result.data); setSource(result.source); setProvider(result.provider);
     } catch (e) {
@@ -49,13 +51,15 @@ function Explore() {
     } finally { setBusy(false); }
   };
 
+  const visibleItems = category ? items.filter((a) => a.category === category) : items;
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="text-4xl font-bold">Explore</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Find real places around a UK postcode. Attraction data is sourced from OpenStreetMap.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Find real places around a UK town, city or postcode. Attraction data is sourced from OpenStreetMap.</p>
       <form className="mt-5 flex max-w-xl gap-2" onSubmit={(e) => { e.preventDefault(); void search(); }}>
-        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Enter a UK postcode, e.g. SW1A 1AA" />
-        <Button type="submit" disabled={busy || !query.trim()}>{busy ? "Searching…" : "Search"}</Button>
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} aria-label="UK destination or postcode" maxLength={100} placeholder="e.g. Shrewsbury or SW1A 1AA" />
+        <Button type="submit" disabled={busy || query.trim().length < 2}>{busy ? "Searching…" : "Search"}</Button>
       </form>
       <div className="mt-6 flex flex-wrap gap-2">
         <Link to="/explore" search={{}} className={`rounded-full border px-4 py-2 text-sm ${!category ? "bg-primary text-primary-foreground" : "bg-card"}`}>All</Link>
@@ -63,11 +67,12 @@ function Explore() {
           <Link key={c.id} to="/explore" search={{ category: c.id }} className={`rounded-full border px-4 py-2 text-sm ${category === c.id ? "bg-primary text-primary-foreground" : "bg-card"}`}>{c.emoji} {c.label}</Link>
         ))}
       </div>
-      {provider && <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><SourceBadge source={source} /> {items.length} places · {provider}</div>}
+      {found?.data && <p role="status" className="mt-4 flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={found.source} /> {found.data.label} · {found.provider}</p>}
+      {provider && <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><SourceBadge source={source} /> {visibleItems.length} places · {provider}</div>}
       {error && <p role="alert" className="mt-5 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}
-      {!error && provider && items.length === 0 && <p className="mt-5 text-sm text-muted-foreground">No mapped places found in this category within 5 km. Try another category or postcode.</p>}
+      {!error && provider && visibleItems.length === 0 && <p className="mt-5 text-sm text-muted-foreground">No mapped places found in this category within 5 km. Try another category or destination.</p>}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((a) => (
+        {visibleItems.map((a) => (
           <article key={a.id} className="rounded-xl border border-border bg-card p-5 shadow-card">
             <div className="text-xs font-semibold uppercase tracking-wider text-accent">{a.category} · {a.city}</div>
             <h3 className="mt-1 text-xl font-bold">{a.name}</h3>
@@ -79,7 +84,7 @@ function Explore() {
           </article>
         ))}
       </div>
-      <p className="mt-8 text-xs text-muted-foreground">© OpenStreetMap contributors · OpenStreetMap data is community-maintained. Opening hours, admission prices and ratings are not verified here.</p>
+      <p className="mt-8 text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. © OpenStreetMap contributors · OpenStreetMap data is community-maintained. Opening hours, admission prices and ratings are not verified here.</p>
     </div>
   );
 }

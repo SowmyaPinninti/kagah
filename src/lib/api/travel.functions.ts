@@ -12,7 +12,7 @@ export const askAssistant = createServerFn({ method: "POST" })
   .handler(async ({ data }) => runAgent(data.message));
 
 export const locate = createServerFn({ method: "POST" })
-  .inputValidator((i: unknown) => z.object({ query: z.string().min(1).max(100) }).parse(i))
+  .inputValidator((i: unknown) => z.object({ query: z.string().trim().min(2).max(100) }).parse(i))
   .handler(async ({ data }) => lookupLocation(data.query));
 
 const AttractionCat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife"]);
