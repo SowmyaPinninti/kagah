@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Navigation } from "lucide-react";
+import { TripDiscovery } from "@/components/kagah/TripDiscovery";
 import { FoodDiscovery } from "@/components/kagah/FoodDiscovery";
 import { PlacePhoto } from "@/components/kagah/PlacePhoto";
 import { mapsDirections, mapsSearch } from "@/services/maps-links";
@@ -16,7 +17,7 @@ import type { Attraction, GeoLocation, Sourced, DataSource } from "@/services/ty
 
 const Cat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife"]);
 export const Route = createFileRoute("/explore")({
-  validateSearch: z.object({ category: Cat.optional(), section: z.enum(["food", "attractions"]).optional(), q: z.string().max(100).optional() }),
+  validateSearch: z.object({ category: Cat.optional(), section: z.enum(["food", "attractions", "stays", "shopping", "events"]).optional(), q: z.string().max(100).optional() }),
   head: () => ({ meta: [
     { title: "Explore UK attractions — Kagah" },
     { name: "description", content: "Discover nearby UK attractions using OpenStreetMap data." },
@@ -73,9 +74,11 @@ function Explore() {
   const visibleItems = category ? items.filter((a) => a.category === category) : items;
 
   const tabs = <div className="mt-4 flex flex-wrap gap-2" aria-label="Explore sections">
-    <Link to="/explore" search={{ section: "attractions" }} className={`rounded-full border px-4 py-2 text-sm ${section !== "food" ? "bg-primary text-primary-foreground" : "bg-card"}`}>Attractions</Link>
+    <Link to="/explore" search={{ section: "attractions" }} className={`rounded-full border px-4 py-2 text-sm ${!section || section === "attractions" ? "bg-primary text-primary-foreground" : "bg-card"}`}>Attractions</Link>
     <Link to="/explore" search={{ section: "food" }} className={`rounded-full border px-4 py-2 text-sm ${section === "food" ? "bg-primary text-primary-foreground" : "bg-card"}`}>🍴 Food & desserts</Link>
+    {(["stays", "shopping", "events"] as const).map(s => <Link key={s} to="/explore" search={{ section: s, q: found?.data?.label || query || undefined }} className={`rounded-full border px-4 py-2 text-sm ${section === s ? "bg-primary text-primary-foreground" : "bg-card"}`}>{s === "stays" ? "Accommodation" : s === "shopping" ? "Shopping" : "Sports & entertainment"}</Link>)}
   </div>;
+  if (section === "stays" || section === "shopping" || section === "events") return <div className="mx-auto max-w-6xl px-4 py-10"><h1 className="text-4xl font-bold">Explore</h1>{tabs}<TripDiscovery key={section + (q ?? "")} kind={section} initialQuery={q ?? query} /></div>;
   if (section === "food") return <div className="mx-auto max-w-6xl px-4 py-10"><h1 className="text-4xl font-bold">Explore</h1>{tabs}<FoodDiscovery key={q ?? "food"} initialQuery={q ?? query} initialLocation={q ? undefined : found?.data ?? undefined} /></div>;
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">

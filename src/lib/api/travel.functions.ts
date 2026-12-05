@@ -1,3 +1,4 @@
+import { discoverTripPlaces } from "@/services/trip-discovery";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { discoverFood } from "@/services/food-discovery";
@@ -70,3 +71,7 @@ export const loadPlacePhoto = createServerFn({ method: "POST" })
     lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional(), dish: z.boolean().default(false),
   }).parse(i))
   .handler(async ({ data }) => findPlacePhoto(data));
+
+export const nearbyTripPlaces = createServerFn({method:"POST"})
+  .inputValidator((i:unknown)=>z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),kind:z.enum(["stays","shopping","events"])}).parse(i))
+  .handler(async ({data})=>discoverTripPlaces(data.lat,data.lng,data.kind));
