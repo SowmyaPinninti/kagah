@@ -51,7 +51,7 @@ function MapPage() {
       {found && (
         <div className="flex items-center gap-2 text-sm">
           <SourceBadge source={found.source} />
-          {found.loc ? <span>{found.loc.label} · {found.loc.region}</span> : <span className="text-muted-foreground">No match found.</span>}
+          {found.loc ? <span>{found.loc.label} · {found.loc.region}</span> : <span className="text-muted-foreground">No match. Town search currently covers only 6 sample places (London, Edinburgh, Bath, York, Cardiff, Lake District); full UK postcodes are looked up live.</span>}
         </div>
       )}
       <div className="h-[65vh] overflow-hidden rounded-xl border border-border shadow-card">

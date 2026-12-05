@@ -8,6 +8,7 @@ import { BudgetCard } from "@/components/kagah/ResultCards";
 import { SourceBadge } from "@/components/kagah/SourceBadge";
 import { planTrip } from "@/lib/api/travel.functions";
 import { MOCK_PLACES } from "@/services/mockData";
+import { validateTripDates } from "@/services/budget";
 import type { AttractionCategory } from "@/services/types";
 
 export const Route = createFileRoute("/planner")({
@@ -28,17 +29,24 @@ function Planner() {
   const [interests, setInterests] = useState<AttractionCategory[]>(["heritage"]);
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const toggle = (c: AttractionCategory) => setInterests((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c]);
 
   const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); if (!f.startDate || !f.endDate) return;
+    e.preventDefault();
+    const problem = validateTripDates(f.startDate, f.endDate)
+      ?? (!Number.isInteger(f.travellers) || f.travellers < 1 || f.travellers > 12 ? "Travellers must be between 1 and 12." : null)
+      ?? (!Number.isFinite(f.budgetGBP) || f.budgetGBP < 0 ? "Budget must be £0 or more." : null);
+    setError(problem); if (problem) return;
     setBusy(true);
-    try { setRes(await planTrip({ data: { ...f, interests } })); } finally { setBusy(false); }
+    try { setRes(await planTrip({ data: { ...f, interests } })); }
+    catch { setError("Couldn't build the plan. Please check your details and try again."); }
+    finally { setBusy(false); }
   };
 
   return (
     <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 lg:grid-cols-[380px_1fr]">
-      <form onSubmit={submit} className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-card">
+      <form noValidate onSubmit={submit} className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-card">
         <h1 className="text-3xl font-bold">Plan a trip</h1>
         <div><Label>Destination</Label>
           <select className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.destination} onChange={(e) => setF({ ...f, destination: e.target.value })}>
@@ -57,6 +65,7 @@ function Planner() {
           <div className="mt-2 flex flex-wrap gap-2">{CATEGORIES.map((c) => (
             <button type="button" key={c.id} onClick={() => toggle(c.id)} className={`rounded-full border px-3 py-1 text-sm ${interests.includes(c.id) ? "bg-primary text-primary-foreground" : "bg-background"}`}>{c.emoji} {c.label}</button>
           ))}</div></div>
+        {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
         <Button type="submit" variant="hero" className="w-full" disabled={busy}>{busy ? "Planning…" : "Build my plan"}</Button>
       </form>
       <section>

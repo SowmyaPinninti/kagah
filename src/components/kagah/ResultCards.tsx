@@ -1,5 +1,6 @@
 import type { AgentCard, BudgetBreakdown } from "@/services/types";
 import { SourceBadge } from "./SourceBadge";
+import { BUDGET_ASSUMPTIONS } from "@/services/budget";
 
 const gbp = (n: number) => `£${Math.round(n).toLocaleString("en-GB")}`;
 
@@ -12,6 +13,9 @@ export function BudgetCard({ b }: { b: BudgetBreakdown }) {
       <div className={`font-semibold ${b.withinBudget ? "text-primary" : "text-destructive"}`}>
         {b.withinBudget ? `${gbp(b.remaining)} under your ${gbp(b.budget)} budget` : `${gbp(-b.remaining)} over your ${gbp(b.budget)} budget`}
       </div>
+      <p className="pt-1 text-xs text-muted-foreground">
+        Illustrative estimate, not verified prices: £{BUDGET_ASSUMPTIONS.accommodationPerNightPerRoom}/room/night (2 people per room), £{BUDGET_ASSUMPTIONS.foodPerPersonPerDay} food and £{BUDGET_ASSUMPTIONS.activitiesPerPersonPerDay} activities per person per day.
+      </p>
     </div>
   );
 }

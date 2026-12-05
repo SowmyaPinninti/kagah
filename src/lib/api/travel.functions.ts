@@ -4,6 +4,7 @@ import { runAgent } from "@/services/agent";
 import { lookupLocation } from "@/services/location";
 import { generateItinerary } from "@/services/itinerary";
 import { searchTransport } from "@/services/transport";
+import { validateTripDates } from "@/services/budget";
 
 /** Backend boundary: the UI only calls these. Future LLM/API keys are read from process.env inside handlers. */
 export const askAssistant = createServerFn({ method: "POST" })
@@ -19,7 +20,7 @@ export const planTrip = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({
     destination: z.string().min(1), origin: z.string().optional(), startDate: z.string(), endDate: z.string(),
     travellers: z.number().int().min(1).max(12), budgetGBP: z.number().min(0), interests: z.array(Cat),
-  }).parse(i))
+  }).refine((d) => validateTripDates(d.startDate, d.endDate) === null, { message: "Invalid dates" }).parse(i))
   .handler(async ({ data }) => {
     const { origin, ...rest } = data;
     const req = origin ? { ...rest, origin } : rest;
