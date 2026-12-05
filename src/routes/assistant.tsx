@@ -21,13 +21,14 @@ type Msg = { role: "user" | "assistant"; text: string; cards?: AgentCard[] };
 const SUGGEST = ["Things to do in Edinburgh", "Where to eat in Bath", "Hotels in York", "Weekend in Cardiff for £400"];
 
 function Assistant() {
-  const [msgs, setMsgs] = useState<Msg[]>([{ role: "assistant", text: "Hi, I'm Kagah. Ask me about places, food, transport or budgets in the UK. (Rules-based travel tools with live search where available — no AI model connected yet.)" }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ role: "assistant", text: "Hi, I'm Kagah. Ask me about places, food, transport or budgets in the UK. (Travel tools with live search where available. AI routing is used only when configured.)" }]);
+  const [engine,setEngine]=useState<"rules-live"|"rules-mock"|"llm"|null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const send = async (text: string) => {
     if (!text.trim() || busy) return;
     setMsgs((m) => [...m, { role: "user", text }]); setInput(""); setBusy(true);
-    try { const r = await askAssistant({ data: { message: text } }); setMsgs((m) => [...m, { role: "assistant", text: r.text, cards: r.cards }]); }
+    try { const r = await askAssistant({ data: { message: text } }); setEngine(r.engine); setMsgs((m) => [...m, { role: "assistant", text: r.text, cards: r.cards }]); }
     catch { setMsgs((m) => [...m, { role: "assistant", text: "Sorry, something went wrong. Please try again." }]); }
     finally { setBusy(false); }
   };
@@ -48,7 +49,7 @@ function Assistant() {
         </form>
       </section>
       <aside className="space-y-3">
-        <h2 className="text-2xl font-bold">Results</h2>
+        <h2 className="text-2xl font-bold">Results</h2>{engine && <p className="text-xs text-muted-foreground">{engine==="llm"?"AI-selected travel tools":"Built-in travel tools (rules-based)"}</p>}
         {latest.length ? latest.map((c, i) => <ResultCard key={i} card={c} />) : <p className="text-sm text-muted-foreground">Structured results will appear here.</p>}
       </aside>
     </div>

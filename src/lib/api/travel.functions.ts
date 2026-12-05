@@ -4,7 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { discoverFood } from "@/services/food-discovery";
 import { findPlacePhoto } from "@/services/place-photos";
-import { runAgent } from "@/services/agent";
+import { runAiAgent } from "@/services/ai-agent";
 import { lookupLocation } from "@/services/location";
 import { findNearbyAttractions } from "@/services/attractions";
 import { generateItinerary } from "@/services/itinerary";
@@ -14,7 +14,7 @@ import { validateTripDates } from "@/services/budget";
 
 export const askAssistant = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({ message: z.string().min(1).max(1000) }).parse(i))
-  .handler(async ({ data }) => runAgent(data.message));
+  .handler(async ({ data }) => runAiAgent(data.message, (globalThis as {process?:{env?:Record<string,string|undefined>}}).process?.env ?? {}));
 
 export const locate = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({ query: z.string().trim().min(2).max(100) }).parse(i))
