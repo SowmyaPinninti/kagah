@@ -9,7 +9,7 @@ export type AttractionCategory = "heritage" | "nature" | "museums" | "coast" | "
 
 export interface Attraction {
   id: string; name: string; category: AttractionCategory; city: string;
-  lat: number; lng: number; priceGBP: number; rating: number; blurb: string;
+  lat: number; lng: number; priceGBP?: number; rating?: number; blurb: string;
 }
 export interface Restaurant {
   id: string; name: string; cuisine: string; city: string; lat: number; lng: number;
