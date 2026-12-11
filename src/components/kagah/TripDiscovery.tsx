@@ -1,4 +1,5 @@
 import { EventDiscovery } from "./EventDiscovery";
+import { todayHours } from "@/services/opening-hours";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,7 +37,7 @@ export function TripDiscovery({kind,initialQuery=""}:{kind:DiscoveryKind;initial
     </div><p className="text-xs text-muted-foreground">Current prices, ratings, schedules and ticket availability are not supplied by OpenStreetMap. Check directly with each provider before booking.</p></div>}
     {kind==="events"&&city.length>=2&&<EventDiscovery key={city} city={city.split(",")[0]!.trim()}/>}
     {status&&<p role="status" className="text-sm text-muted-foreground">{status}</p>}
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{places.map(p=><article key={p.id} className="rounded-xl border border-border bg-card p-4"><PlacePhoto id={p.id} name={p.name} lat={p.lat} lng={p.lng} mapsUrl={mapsSearch(p.name+", "+city)}/><SourceBadge source="live"/><h3 className="mt-2 font-bold">{p.name}</h3><p className="text-sm text-muted-foreground capitalize">{p.kind} · {p.distance.toFixed(1)} km</p><div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><a href={mapsDirections(p.lat+","+p.lng)} target="_blank" rel="noreferrer">Directions</a></Button><Button asChild size="sm" variant="outline"><a href={mapsSearch(p.name+", "+city)} target="_blank" rel="noreferrer">Details & reviews</a></Button></div><a href={p.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs underline">OpenStreetMap source</a></article>)}</div>
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{places.map(p=><article key={p.id} className="rounded-xl border border-border bg-card p-4"><PlacePhoto id={p.id} name={p.name} lat={p.lat} lng={p.lng} mapsUrl={mapsSearch(p.name+", "+city)}/><SourceBadge source="live"/><h3 className="mt-2 font-bold">{p.name}</h3><p className="text-sm text-muted-foreground capitalize">{p.kind} · {p.distance.toFixed(1)} km</p><p className="mt-2 text-sm">Timing (today): {todayHours(p.openingHours)}</p>{p.openingHours && <p className="text-xs text-muted-foreground">Published schedule; holiday exceptions may apply.</p>}<div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><a href={mapsDirections(p.lat+","+p.lng)} target="_blank" rel="noreferrer">Directions</a></Button><Button asChild size="sm" variant="outline"><a href={mapsSearch(p.name+", "+city)} target="_blank" rel="noreferrer">Details & reviews</a></Button></div><a href={p.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs underline">OpenStreetMap source</a></article>)}</div>
     <p className="text-xs text-muted-foreground">© OpenStreetMap contributors. Listings may be incomplete.</p>
   </section>;
 }
