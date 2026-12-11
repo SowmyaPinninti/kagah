@@ -45,21 +45,23 @@ const CACHE_TTL = 5 * 60_000;
 const cache = new Map<string, { expires: number; result: Sourced<Attraction[]> }>();
 const pending = new Map<string, Promise<Sourced<Attraction[]>>>();
 const RADIUS_KM = 5;
+type ExploreCategory = AttractionCategory | "markets";
+const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub|restaurant)$"]'],markets:['["amenity"="marketplace"]']};
 
-function buildQuery(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean) {
+function buildQuery(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory) {
   const latDelta = radiusKm / 110.5;
   const lngDelta = Math.min(180, latDelta / Math.max(0.01, Math.cos(lat * Math.PI / 180)));
   const box = [Math.max(-90, lat - latDelta), Math.max(-180, lng - lngDelta),
     Math.min(90, lat + latDelta), Math.min(180, lng + lngDelta)].map(n => n.toFixed(5)).join(",");
   const selected = categories.length ? categories : Object.keys(OSM_FILTERS) as AttractionCategory[];
-  const filters = [...new Set([...selected.flatMap(category => OSM_FILTERS[category]), ...(explore ? ['["amenity"~"^(marketplace|pub|bar|nightclub|restaurant)$"]', '["leisure"~"^(garden|water_park|playground|nature_reserve)$"]', '["tourism"~"^(aquarium|gallery)$"]', '["natural"~"^(water|wood|waterfall)$"]'] : [])])];
+  const filters = [...new Set(exploreCategory === "markets" ? EXTRA.markets : [...(exploreCategory ? OSM_FILTERS[exploreCategory] : selected.flatMap(category => OSM_FILTERS[category])), ...(explore ? (exploreCategory ? EXTRA[exploreCategory] : Object.values(EXTRA).flat()) : [])])];
   // Bounding boxes are cheaper than around queries; look up only named objects.
   const selectors = filters.map(filter => `nwr${filter}[~"^name(:en)?$"~"."];`).join("\n");
   return `[out:json][timeout:4][bbox:${box}];(\n${selectors}\n);out body center qt 1000;`;
 }
 
-async function requestOverpass(lat: number, lng: number, categories: AttractionCategory[], provider: typeof PROVIDERS[number], radiusKm: number, explore: boolean): Promise<Sourced<Attraction[]> | null> {
-  const query = buildQuery(lat, lng, categories, radiusKm, explore);
+async function requestOverpass(lat: number, lng: number, categories: AttractionCategory[], provider: typeof PROVIDERS[number], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory): Promise<Sourced<Attraction[]> | null> {
+  const query = buildQuery(lat, lng, categories, radiusKm, explore, exploreCategory);
   try {
     const response = await fetch(`${provider.url}?${new URLSearchParams({ data: query })}`, {
       headers: { Accept: "application/json" },
@@ -79,6 +81,7 @@ async function requestOverpass(lat: number, lng: number, categories: AttractionC
           Math.abs(point.lat) > 90 || Math.abs(point.lon) > 180 ||
           distanceKm(lat, lng, point.lat, point.lon) > radiusKm) return [];
       const category = categoryFor(tags);
+      if (exploreCategory && (exploreCategory === "markets" ? tags.amenity !== "marketplace" : category !== exploreCategory || tags.amenity === "marketplace")) return [];
       let website: string | undefined;
       try { const url = new URL(tags.website || tags["contact:website"] || ""); if (url.protocol === "https:" || url.protocol === "http:") website = url.href; } catch { /* no website */ }
       if (categories.length && !categories.includes(category)) return [];
@@ -135,21 +138,32 @@ async function requestWikipedia(lat: number, lng: number, categories: Attraction
     });
     const unique = [...new Map(data.map(item => [item.id, item])).values()];
     unique.sort((a, b) => distanceKm(lat, lng, a.lat, a.lng) - distanceKm(lat, lng, b.lat, b.lng));
-    return { source: "live", provider: "Wikipedia GeoSearch (landmarks)", data: unique };
+    return { source: "live", provider: "Wikipedia GeoSearch (landmarks; coverage up to 6.2 miles)", data: unique };
   } catch { return null; }
 }
 
-async function requestAttractions(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean): Promise<Sourced<Attraction[]>> {
-  const primary = await requestOverpass(lat, lng, categories, PROVIDERS[0], radiusKm, explore);
+// GeoSearch has a 10 km radius limit. Sample the wider area with bounded parallel queries.
+async function widerWikipedia(lat:number,lng:number,categories:AttractionCategory[],radiusKm:number) {
+  if(radiusKm <= 10) return requestWikipedia(lat,lng,categories,radiusKm);
+  const offset=radiusKm*0.65;
+  const points=[[lat,lng],[lat+offset/111,lng],[lat-offset/111,lng],[lat,lng+offset/(111*Math.max(0.1,Math.cos(lat*Math.PI/180)))],[lat,lng-offset/(111*Math.max(0.1,Math.cos(lat*Math.PI/180)))]];
+  const results=await Promise.all(points.filter(p=>Math.abs(p[0]!)<=90&&Math.abs(p[1]!)<=180).map(p=>requestWikipedia(p[0]!,p[1]!,categories,10)));
+  if(!results.some(Boolean))return null;
+  const data=[...new Map(results.flatMap(r=>r?.data??[]).filter(p=>distanceKm(lat,lng,p.lat,p.lng)<=radiusKm).map(p=>[p.id,p])).values()].sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng));
+  return {source:"live" as const,provider:"Wikipedia GeoSearch (sampled wider area)",data};
+}
+
+async function requestAttractions(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory): Promise<Sourced<Attraction[]>> {
+  const primary = await requestOverpass(lat, lng, categories, PROVIDERS[0], radiusKm, explore, exploreCategory);
   if (primary) return primary;
   // Independent providers with bounded parallel requests keep the total deadline near 10 seconds.
   const [wiki, backup] = await Promise.all([
-    requestWikipedia(lat, lng, categories, radiusKm),
-    requestOverpass(lat, lng, categories, PROVIDERS[1], radiusKm, explore),
+    exploreCategory === "markets" ? Promise.resolve(null) : (explore ? widerWikipedia : requestWikipedia)(lat, lng, exploreCategory ? [exploreCategory] : categories, radiusKm),
+    requestOverpass(lat, lng, categories, PROVIDERS[1], radiusKm, explore, exploreCategory),
   ]);
   if (backup?.data.length) return backup;
   if (wiki?.data.length) return wiki;
-  const reference = referenceAttractions(lat, lng, categories, radiusKm);
+  const reference = exploreCategory === "markets" ? null : referenceAttractions(lat, lng, exploreCategory ? [exploreCategory] : categories, radiusKm);
   if (reference) return reference;
   if (backup || wiki) return (backup ?? wiki)!;
   throw new Error("The attraction search service is temporarily busy or unavailable. Please try again.");
@@ -160,24 +174,24 @@ export async function findNearbyAttractions(
   lat: number,
   lng: number,
   categories: AttractionCategory[] = [],
-  radiusKm = RADIUS_KM, explore = false,
+  radiusKm = RADIUS_KM, explore = false, exploreCategory?: ExploreCategory,
 ): Promise<Sourced<Attraction[]>> {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
     throw new Error("A valid latitude and longitude are required.");
   }
   if (!Number.isFinite(radiusKm) || radiusKm <= 0 || radiusKm > 81) throw new Error("Invalid radius");
   const sorted = [...new Set(categories)].sort();
-  const key = `${lat},${lng}:${sorted.join(",")}:${radiusKm}:${explore}`;
+  const key = `${lat},${lng}:${sorted.join(",")}:${radiusKm}:${explore}:${exploreCategory ?? "all"}`;
   const existing = cache.get(key);
   if (existing && existing.expires > Date.now()) return existing.result;
   const inflight = pending.get(key);
   if (inflight) return inflight;
-  const promise = requestAttractions(lat, lng, sorted, radiusKm, explore);
+  const promise = requestAttractions(lat, lng, sorted, radiusKm, explore, exploreCategory);
   pending.set(key, promise);
   try {
     const result = await promise;
     // Do not cache a reference fallback; the retry action should really retry live providers.
-    if (result.source === "live") {
+    if (result.source === "live" && !result.provider.startsWith("Wikipedia")) {
       if (cache.size >= 100) cache.delete(cache.keys().next().value!);
       cache.set(key, { expires: Date.now() + CACHE_TTL, result });
     }
