@@ -26,7 +26,7 @@ function Home() {
           <h1 className="max-w-3xl text-5xl font-bold leading-[1.05] md:text-7xl">Find your next corner of the UK.</h1>
           <p className="mt-6 max-w-xl text-lg text-muted-foreground">Search a town, city or postcode — then let Kagah plan the days around what you love.</p>
           <form className="mt-10 flex max-w-xl flex-col gap-2 rounded-2xl bg-card p-2 shadow-card sm:flex-row"
-            onSubmit={(e) => { e.preventDefault(); if (q.trim().length >= 2) void nav({ to: "/map", search: { q: q.trim() } }); }}>
+            onSubmit={(e) => { e.preventDefault(); if (q.trim().length >= 2) void nav({ to: "/explore", search: { section: "attractions", q: q.trim() } }); }}>
             <Input value={q} onChange={(e) => setQ(e.target.value)} aria-label="UK destination or postcode" maxLength={100} placeholder="e.g. Shrewsbury, Oxford or EH1 1YZ" className="h-12 border-0 text-base text-foreground shadow-none focus-visible:ring-2" />
             <Button type="submit" disabled={q.trim().length < 2} variant="hero" size="lg" className="h-12">Search</Button>
           </form>
