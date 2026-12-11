@@ -6,16 +6,37 @@ import { FoodDiscovery } from "@/components/kagah/FoodDiscovery";
 import { PlacePhoto } from "@/components/kagah/PlacePhoto";
 import { mapsDirections, mapsSearch } from "@/services/maps-links";
 import { z } from "zod";
-import { CATEGORIES } from "@/components/kagah/categories";
+import { EventDiscovery } from "@/components/kagah/EventDiscovery";
 import { SourceBadge } from "@/components/kagah/SourceBadge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { locate, nearbyAttractions } from "@/lib/api/travel.functions";
-import { referenceAttractions } from "@/services/attraction-reference";
+import { distanceKm, referenceAttractions } from "@/services/attraction-reference";
 import { requestApproximateLocation } from "@/lib/device-location";
 import type { Attraction, GeoLocation, Sourced, DataSource } from "@/services/types";
 
-const Cat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife"]);
+const Cat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife", "markets", "whats-on"]);
+const options = [{id:"whats-on",label:"✨ What’s On"},{id:"heritage",label:"🏰 History & Heritage"},{id:"museums",label:"🏛️ Museums & Galleries"},{id:"nature",label:"🌳 Parks & Nature"},{id:"coast",label:"🏖️ Beaches & Coast"},{id:"family",label:"🎡 Family & Fun"},{id:"nightlife",label:"🍸 Nightlife"},{id:"markets",label:"🛍️ Markets"}] as const;
+const radii = [1,2,5,10,25,50] as const;
+type Radius = typeof radii[number];
+// Show today's simple weekly schedule in UK time; complex/holiday rules remain unverified.
+function todayHours(schedule?: string) {
+  if (!schedule) return "Unavailable — check venue website";
+  if (schedule === "24/7") return "Listed as 24 hours";
+  const days = ["Mo","Tu","We","Th","Fr","Sa","Su"];
+  const day = new Intl.DateTimeFormat("en-GB",{weekday:"short",timeZone:"Europe/London"}).format(new Date()).slice(0,2);
+  const index=days.indexOf(day);
+  const rules=schedule.split(";").map(s=>s.trim());
+  const matches:string[]=[];
+  for(const rule of rules){
+    const m=rule.match(/^([A-Za-z,-]+)\s+(off|closed|\d{2}:\d{2}-\d{2}:\d{2}(?:,\d{2}:\d{2}-\d{2}:\d{2})*)$/);
+    if(!m || index<0)return "Check venue — complex schedule";
+    const applies=m[1]!.split(",").some(part=>{const [start,end]=part.split("-");const a=days.indexOf(start!),b=end?days.indexOf(end):a;return a>=0&&b>=0&&(a<=b?index>=a&&index<=b:index>=a||index<=b);});
+    if(applies)matches.push(m[2]!);
+  }
+  return matches.length===1 ? (/^(off|closed)$/.test(matches[0]!)?"Listed closed":matches[0]!.replaceAll(",", " · ")) : "Check venue — today's hours not confirmed";
+}
+
 export const Route = createFileRoute("/explore")({
   validateSearch: z.object({ category: Cat.optional(), section: z.enum(["food", "attractions", "stays", "shopping", "events"]).optional(), q: z.string().max(100).optional() }),
   head: () => ({ meta: [
@@ -30,6 +51,7 @@ export const Route = createFileRoute("/explore")({
 
 function Explore() {
   const { category, section, q } = Route.useSearch();
+  const [radius, setRadius] = useState<Radius>(5);
   const [query, setQuery] = useState(q ?? "");
   const [found, setFound] = useState<Sourced<GeoLocation | null> | null>(null);
   const [items, setItems] = useState<Attraction[]>([]);
@@ -38,13 +60,13 @@ function Explore() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const loadAttractions = async (location: GeoLocation) => {
+  const loadAttractions = async (location: GeoLocation, miles: Radius = radius) => {
     setError(""); setBusy(true);
     try {
-      const result = await nearbyAttractions({ data: { lat: location.lat, lng: location.lng, categories: [] } });
+      const result = await nearbyAttractions({ data: { lat: location.lat, lng: location.lng, categories: [], radiusMiles: miles } });
       setItems(result.data); setSource(result.source); setProvider(result.provider);
     } catch {
-      const fallback = referenceAttractions(location.lat, location.lng);
+      const fallback = referenceAttractions(location.lat, location.lng, [], miles * 1.609344);
       if (fallback) { setItems(fallback.data); setSource(fallback.source); setProvider(fallback.provider); }
       else { setItems([]); setProvider(""); setError("Attractions are temporarily unavailable for this location. Try again."); }
     } finally { setBusy(false); }
@@ -71,7 +93,8 @@ function Explore() {
     } finally { setBusy(false); }
   };
 
-  const visibleItems = category ? items.filter((a) => a.category === category) : items;
+  const distance = (a: Attraction) => found?.data ? distanceKm(found.data.lat, found.data.lng, a.lat, a.lng) / 1.609344 : 0;
+  const visibleItems = items.filter(a => distance(a) <= radius && (!category || (category === "markets" ? a.market : category !== "whats-on" && !a.market && a.category === category))).sort((a,b)=>distance(a)-distance(b));
 
   const tabs = <div className="mt-4 flex flex-wrap gap-2" aria-label="Explore sections">
     <Link to="/explore" search={{ section: "attractions" }} className={`rounded-full border px-4 py-2 text-sm ${!section || section === "attractions" ? "bg-primary text-primary-foreground" : "bg-card"}`}>Attractions</Link>
@@ -90,10 +113,11 @@ function Explore() {
         <Button type="submit" disabled={busy || query.trim().length < 2}>{busy ? "Searching…" : "Search"}</Button>
       </form>
       <div className="mt-3 flex flex-wrap items-center gap-3"><Button type="button" variant="outline" disabled={busy} onClick={() => void search(true)}>Use my location</Button><p className="text-xs text-muted-foreground">Only with your permission. Approximate coordinates are sent to Kagah and OpenStreetMap or Wikipedia place-search services to find nearby attractions.</p></div>
+      <div className="mt-4 flex flex-wrap items-center gap-3"><label htmlFor="radius" className="text-sm">Search within</label><select id="radius" value={radius} disabled={busy} onChange={e=>{const miles=Number(e.target.value) as Radius; setRadius(miles); if(found?.data){setItems([]);setProvider("");void loadAttractions(found.data,miles);}}} className="rounded-md border border-border bg-card p-2 text-sm">{radii.map(r=><option key={r} value={r}>{r} {r===1?"mile":"miles"}</option>)}</select><span className="text-sm text-muted-foreground">Nearest first · straight-line distance</span></div>
       <div className="mt-6 flex flex-wrap gap-2">
         <Link to="/explore" search={{}} className={`rounded-full border px-4 py-2 text-sm ${!category ? "bg-primary text-primary-foreground" : "bg-card"}`}>All</Link>
-        {CATEGORIES.map((c) => (
-          <Link key={c.id} to="/explore" search={{ category: c.id }} className={`rounded-full border px-4 py-2 text-sm ${category === c.id ? "bg-primary text-primary-foreground" : "bg-card"}`}>{c.emoji} {c.label}</Link>
+        {options.map((c) => (
+          <Link key={c.id} to="/explore" search={{ category: c.id }} className={`rounded-full border px-4 py-2 text-sm ${category === c.id ? "bg-primary text-primary-foreground" : c.id === "whats-on" ? "bg-accent/20 border-accent text-accent" : "bg-card"}`}>{c.label}</Link>
         ))}
       </div>
       {found?.data && <p role="status" className="mt-4 flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={found.source} /> {found.data.label} · {found.provider}</p>}
@@ -101,24 +125,29 @@ function Explore() {
       {source === "reference" && provider && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-border p-3"><p role="status" className="text-sm text-muted-foreground">Live results unavailable. Showing a small set of source-linked reference landmarks, not a complete live listing.</p><Button type="button" variant="outline" disabled={busy} onClick={() => { if (found?.data) void loadAttractions(found.data); }}>Try live again</Button></div>}
       {busy && found?.data && <p role="status" className="mt-4 text-sm text-muted-foreground">Looking up nearby attractions…</p>}
       {error && <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 p-3"><p role="alert" className="text-sm text-destructive">{error}</p>{found?.data && <Button type="button" variant="outline" disabled={busy} onClick={() => { if (found.data) void loadAttractions(found.data); }}>Retry attractions</Button>}{found?.data && <a className="text-sm underline" href={`https://www.openstreetmap.org/#map=13/${found.data.lat}/${found.data.lng}`} target="_blank" rel="noreferrer">Browse the area on OpenStreetMap</a>}</div>}
-      {!error && provider && visibleItems.length === 0 && <p className="mt-5 text-sm text-muted-foreground">No matching places returned within 5 km. Try another category or destination.</p>}
+      {category === "whats-on" && <section className="mt-6 space-y-4 rounded-xl border border-accent/40 bg-card p-5"><h2 className="text-xl font-bold">✨ What’s On — seasonal and special experiences</h2><p className="text-sm text-muted-foreground">Find temporary funfairs, seasonal markets, food festivals and special family events. Dates, entry and hours must be confirmed with organisers.</p>{found?.data ? <><EventDiscovery key={found.data.label} city={found.data.label.split(",")[0]!.trim()}/><div className="flex flex-wrap gap-3">{["seasonal markets","funfairs","street food festivals","family events"].map(term=><a key={term} className="text-sm underline" href={"https://www.google.com/search?q="+encodeURIComponent(term+" upcoming "+found.data!.label)} target="_blank" rel="noreferrer">Find {term}</a>)}</div></> : <p>Search for a town or postcode first.</p>}</section>}
+      {category !== "whats-on" && !error && provider && visibleItems.length === 0 && <p className="mt-5 text-sm text-muted-foreground">No matching places returned within {radius} miles. Try another category or destination.</p>}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visibleItems.map((a) => (
           <article key={a.id} className="rounded-xl border border-border bg-card p-5 shadow-card">
-            <PlacePhoto id={a.id} name={a.name} lat={a.lat} lng={a.lng} mapsUrl={mapsSearch(a.name + ", " + (found?.data?.label || a.city))} />
-            <div className="text-xs font-semibold uppercase tracking-wider text-accent">{a.category} · {a.city}</div>
+            <PlacePhoto id={a.id} name={a.name} lat={a.lat} lng={a.lng} mapsUrl={mapsSearch(a.name + ", " + (found?.data?.label || a.city))} hideMapFallback />
+            <div className="text-xs font-semibold uppercase tracking-wider text-accent">{a.market ? "Market" : options.find(c=>c.id===a.category)?.label ?? a.category} · {a.city}</div>
             <h3 className="mt-1 text-xl font-bold">{a.name}</h3>
             <p className="mt-2 text-sm text-muted-foreground">{a.blurb}</p>
+            <p className="mt-2 text-sm font-medium">{distance(a)<0.1?"Less than 0.1":distance(a).toFixed(1)} miles away · straight-line</p>
+            <p className="mt-2 text-sm">Today: {todayHours(a.openingHours)}</p>
+            {a.openingHours && <p className="text-xs text-muted-foreground">Listed schedule: {a.openingHours}. Holiday exceptions may apply.</p>}
+            {a.website && <a className="mt-2 inline-block text-sm underline" href={a.website} target="_blank" rel="noreferrer">Venue website — check hours and admission</a>}
             {a.detailsUrl && <a className="mt-3 inline-block text-sm underline" href={a.detailsUrl} target="_blank" rel="noreferrer">View place source</a>}
-            <div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><a href={mapsDirections(`${a.lat},${a.lng}`)} target="_blank" rel="noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button><Button asChild size="sm" variant="outline"><a href={mapsSearch(a.name + ", " + (found?.data?.label || a.city))} target="_blank" rel="noreferrer">Google Maps</a></Button></div>
+            <div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><a href={mapsDirections(`${a.lat},${a.lng}`)} target="_blank" rel="noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button></div>
             <div className="mt-4 flex justify-between text-sm">
-              <span>{a.priceGBP === undefined ? "Admission price not available" : a.priceGBP === 0 ? "Free" : `£${a.priceGBP}`}</span>
+              <span>{a.fee === "no" || a.priceGBP === 0 ? "Entry: Free (listed)" : a.priceGBP !== undefined ? `Entry: £${a.priceGBP}` : a.fee === "yes" ? "Entry fee required — check venue" : "Entry fee information unavailable"}</span>
               <span>{a.rating === undefined ? "No rating data" : `★ ${a.rating}`}</span>
             </div>
           </article>
         ))}
       </div>
-      <p className="mt-8 text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. © OpenStreetMap contributors · Wikipedia landmark data: <a className="underline" href="https://en.wikipedia.org/">Wikipedia</a> · Results are limited to named mapped places within 5 km; coverage and results may be incomplete. OpenStreetMap data is community-maintained. Opening hours, admission prices and ratings are not verified here.</p>
+      <p className="mt-8 text-xs text-muted-foreground">Place-name search: <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> / <a className="underline" href="https://www.geonames.org/">GeoNames</a>. © OpenStreetMap contributors · Wikipedia landmark data: <a className="underline" href="https://en.wikipedia.org/">Wikipedia</a> · Results are limited to named mapped places within the selected radius (provider coverage and limits apply); coverage and results may be incomplete. OpenStreetMap data is community-maintained. Opening hours, admission prices and ratings are not verified here.</p>
     </div>
   );
 }
