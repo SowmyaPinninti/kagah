@@ -33,7 +33,7 @@ function FoodCard({ place, location }: { place: FoodPlace; location: GeoLocation
     {place.review ? <p className="mt-2 text-sm"><span className="font-semibold text-accent">★ {place.review.stars.toFixed(1)}/5</span> · {place.review.count.toLocaleString("en-GB")} reviews <a className="text-xs underline text-muted-foreground" href={place.review.url} target="_blank" rel="noreferrer">Google rating reported by a third party, {place.review.asOf}</a></p> : <p className="mt-2 text-xs text-muted-foreground">Check current Google rating below</p>}
     <p className="mt-2 text-sm">{place.priceGBP !== undefined ? <><strong>£{place.priceGBP.toFixed(2)}</strong> · {place.priceNote} <span className="text-xs text-muted-foreground">(verify before visiting)</span></> : "Menu price not verified"}</p>
     <div className="mt-4 flex flex-wrap gap-2">
-      <Button asChild size="sm"><a href={mapsSearch(label)} target="_top" rel="noopener noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button>
+      <Button asChild size="sm"><a href={mapsSearch(label)} target="_blank" rel="noopener noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button>
       <Button asChild size="sm" variant="outline"><a href={map} target="_blank" rel="noreferrer"><Star className="h-4 w-4" /> Google reviews & photos</a></Button>
     </div>
     <a href={place.menuUrl || place.sourceUrl} className="mt-3 inline-block text-sm text-accent underline" target="_blank" rel="noreferrer">{place.source === "reference" ? "Menu / venue source" : "OpenStreetMap listing"}</a>
