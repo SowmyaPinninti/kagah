@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigation } from "lucide-react";
 import { TripDiscovery } from "@/components/kagah/TripDiscovery";
 import { FoodDiscovery } from "@/components/kagah/FoodDiscovery";
@@ -17,6 +17,7 @@ import type { Attraction, GeoLocation, Sourced, DataSource } from "@/services/ty
 
 const Cat = z.enum(["heritage", "nature", "museums", "coast", "family", "nightlife", "markets", "whats-on"]);
 const options = [{id:"whats-on",label:"✨ What’s On"},{id:"heritage",label:"🏰 History & Heritage"},{id:"museums",label:"🏛️ Museums & Galleries"},{id:"nature",label:"🌳 Parks & Nature"},{id:"coast",label:"🏖️ Beaches & Coast"},{id:"family",label:"🎡 Family & Fun"},{id:"nightlife",label:"🍸 Nightlife"},{id:"markets",label:"🛍️ Markets"}] as const;
+const descriptions = {all:"Discover nearby landmarks, parks, family activities, nightlife and markets.", "whats-on":"Discover seasonal markets, temporary funfairs, pop-up food stalls and special family events.",heritage:"Explore castles, churches, palaces, monuments and historical landmarks.",museums:"Discover museums, art galleries and cultural exhibitions.",nature:"Find public parks, gardens, woodland, lakes and nature reserves.",coast:"Explore beaches, marinas and coastal attractions.",family:"Find theme parks, zoos, aquariums, playgrounds and water parks.",nightlife:"Discover pubs, bars, clubs, restaurants, theatres and cinemas.",markets:"Find regular street markets, indoor markets, farmers’ markets and local stalls."} as const;
 const radii = [1,2,5,10,25,50] as const;
 type Radius = typeof radii[number];
 // Show today's simple weekly schedule in UK time; complex/holiday rules remain unverified.
@@ -59,22 +60,29 @@ function Explore() {
   const [provider, setProvider] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const requestId = useRef(0);
+  const loadCategory = category === "whats-on" ? undefined : category;
 
   const loadAttractions = async (location: GeoLocation, miles: Radius = radius) => {
+    const id = ++requestId.current;
+    if (category === "whats-on") { setItems([]); setProvider(""); setBusy(false); return; }
     setError(""); setBusy(true);
     try {
-      const result = await nearbyAttractions({ data: { lat: location.lat, lng: location.lng, categories: [], radiusMiles: miles } });
+      const result = await nearbyAttractions({ data: { lat: location.lat, lng: location.lng, categories: [], radiusMiles: miles, ...(loadCategory ? {exploreCategory:loadCategory} : {}) } });
+      if(id !== requestId.current) return;
       setItems(result.data); setSource(result.source); setProvider(result.provider);
     } catch {
-      const fallback = referenceAttractions(location.lat, location.lng, [], miles * 1.609344);
+      if(id !== requestId.current) return;
+      const fallback = loadCategory === "markets" ? null : referenceAttractions(location.lat, location.lng, loadCategory ? [loadCategory] : [], miles * 1.609344);
       if (fallback) { setItems(fallback.data); setSource(fallback.source); setProvider(fallback.provider); }
       else { setItems([]); setProvider(""); setError("Attractions are temporarily unavailable for this location. Try again."); }
-    } finally { setBusy(false); }
+    } finally { if(id === requestId.current) setBusy(false); }
   };
+  useEffect(()=>{if(found?.data){setItems([]);setProvider("");void loadAttractions(found.data);}},[category, radius, found]);
 
   const search = async (useDevice = false) => {
     if (busy || (!useDevice && query.trim().length < 2)) return;
-    setBusy(true); setError(""); setItems([]); setProvider(""); setFound(null);
+    ++requestId.current; setBusy(true); setError(""); setItems([]); setProvider(""); setFound(null);
     try {
       const location: Sourced<GeoLocation | null> = useDevice
         ? { source: "live", provider: "Device location (approximate)", data: {
@@ -87,7 +95,7 @@ function Explore() {
       }
       if (useDevice) setQuery("");
       setFound(location);
-      await loadAttractions(location.data);
+
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     } finally { setBusy(false); }
@@ -113,19 +121,20 @@ function Explore() {
         <Button type="submit" disabled={busy || query.trim().length < 2}>{busy ? "Searching…" : "Search"}</Button>
       </form>
       <div className="mt-3 flex flex-wrap items-center gap-3"><Button type="button" variant="outline" disabled={busy} onClick={() => void search(true)}>Use my location</Button><p className="text-xs text-muted-foreground">Only with your permission. Approximate coordinates are sent to Kagah and OpenStreetMap or Wikipedia place-search services to find nearby attractions.</p></div>
-      <div className="mt-4 flex flex-wrap items-center gap-3"><label htmlFor="radius" className="text-sm">Search within</label><select id="radius" value={radius} disabled={busy} onChange={e=>{const miles=Number(e.target.value) as Radius; setRadius(miles); if(found?.data){setItems([]);setProvider("");void loadAttractions(found.data,miles);}}} className="rounded-md border border-border bg-card p-2 text-sm">{radii.map(r=><option key={r} value={r}>{r} {r===1?"mile":"miles"}</option>)}</select><span className="text-sm text-muted-foreground">Nearest first · straight-line distance</span></div>
+      <div className="mt-4 flex flex-wrap items-center gap-3"><label htmlFor="radius" className="text-sm">Search within</label><select id="radius" value={radius} disabled={busy} onChange={e=>{const miles=Number(e.target.value) as Radius; setRadius(miles); }} className="rounded-md border border-border bg-card p-2 text-sm">{radii.map(r=><option key={r} value={r}>{r} {r===1?"mile":"miles"}</option>)}</select><span className="text-sm text-muted-foreground">Nearest first · straight-line distance</span></div>
       <div className="mt-6 flex flex-wrap gap-2">
         <Link to="/explore" search={{}} className={`rounded-full border px-4 py-2 text-sm ${!category ? "bg-primary text-primary-foreground" : "bg-card"}`}>All</Link>
         {options.map((c) => (
           <Link key={c.id} to="/explore" search={{ category: c.id }} className={`rounded-full border px-4 py-2 text-sm ${category === c.id ? "bg-primary text-primary-foreground" : c.id === "whats-on" ? "bg-accent/20 border-accent text-accent" : "bg-card"}`}>{c.label}</Link>
         ))}
       </div>
-      {found?.data && <p role="status" className="mt-4 flex flex-wrap items-center gap-2 text-sm"><SourceBadge source={found.source} /> {found.data.label} · {found.provider}</p>}
-      {provider && <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><SourceBadge source={source} /> {visibleItems.length} places · {provider}</div>}
+      <p className="mt-3 text-sm text-muted-foreground">{descriptions[category ?? "all"]}</p>
+      {found?.data && <div role="status" className="mt-4 flex flex-wrap items-center gap-2 text-sm"><span className="font-medium">{found.data.label}</span>{provider && <><span>· {visibleItems.length} places within {radius} {radius===1?"mile":"miles"}</span>{source !== "live" && <SourceBadge source={source}/>}</>}</div>}
+      {provider.startsWith("Wikipedia") && radius>6.2 && <p className="mt-2 text-xs text-muted-foreground">The map provider is unavailable. The fallback samples several areas across your selected radius; coverage is incomplete. <button className="underline" disabled={busy} onClick={()=>{if(found?.data)void loadAttractions(found.data);}}>Retry full radius</button></p>}
       {source === "reference" && provider && <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-border p-3"><p role="status" className="text-sm text-muted-foreground">Live results unavailable. Showing a small set of source-linked reference landmarks, not a complete live listing.</p><Button type="button" variant="outline" disabled={busy} onClick={() => { if (found?.data) void loadAttractions(found.data); }}>Try live again</Button></div>}
       {busy && found?.data && <p role="status" className="mt-4 text-sm text-muted-foreground">Looking up nearby attractions…</p>}
       {error && <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 p-3"><p role="alert" className="text-sm text-destructive">{error}</p>{found?.data && <Button type="button" variant="outline" disabled={busy} onClick={() => { if (found.data) void loadAttractions(found.data); }}>Retry attractions</Button>}{found?.data && <a className="text-sm underline" href={`https://www.openstreetmap.org/#map=13/${found.data.lat}/${found.data.lng}`} target="_blank" rel="noreferrer">Browse the area on OpenStreetMap</a>}</div>}
-      {category === "whats-on" && <section className="mt-6 space-y-4 rounded-xl border border-accent/40 bg-card p-5"><h2 className="text-xl font-bold">✨ What’s On — seasonal and special experiences</h2><p className="text-sm text-muted-foreground">Find temporary funfairs, seasonal markets, food festivals and special family events. Dates, entry and hours must be confirmed with organisers.</p>{found?.data ? <><EventDiscovery key={found.data.label} city={found.data.label.split(",")[0]!.trim()}/><div className="flex flex-wrap gap-3">{["seasonal markets","funfairs","street food festivals","family events"].map(term=><a key={term} className="text-sm underline" href={"https://www.google.com/search?q="+encodeURIComponent(term+" upcoming "+found.data!.label)} target="_blank" rel="noreferrer">Find {term}</a>)}</div></> : <p>Search for a town or postcode first.</p>}</section>}
+      {category === "whats-on" && <section className="mt-6 space-y-4 rounded-xl border border-accent/40 bg-card p-5"><h2 className="text-xl font-bold">✨ What’s On — seasonal and special experiences</h2><p className="text-sm text-muted-foreground">Find temporary funfairs, seasonal markets, food festivals and special family events. Dates, entry and hours must be confirmed with organisers. Events use town-based listings, not the distance filter.</p>{found?.data ? <><EventDiscovery key={found.data.label} city={found.data.label.split(",")[0]!.trim()}/><div className="flex flex-wrap gap-3">{["seasonal markets","funfairs","street food festivals","family events"].map(term=><a key={term} className="text-sm underline" href={"https://www.google.com/search?q="+encodeURIComponent(term+" upcoming "+found.data!.label)} target="_blank" rel="noreferrer">Find {term}</a>)}</div></> : <p>Search for a town or postcode first.</p>}</section>}
       {category !== "whats-on" && !error && provider && visibleItems.length === 0 && <p className="mt-5 text-sm text-muted-foreground">No matching places returned within {radius} miles. Try another category or destination.</p>}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visibleItems.map((a) => (
