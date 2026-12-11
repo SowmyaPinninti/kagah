@@ -1,3 +1,4 @@
+import { todayHours } from "@/services/opening-hours";
 import { useEffect, useRef, useState } from "react";
 import { Navigation, Star, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ function FoodCard({ place, location }: { place: FoodPlace; location: GeoLocation
     <div className="flex flex-wrap items-center gap-2"><SourceBadge source={place.source} /><span className="text-xs text-accent">{place.cuisine}</span></div>
     <h3 className="mt-2 text-xl font-bold">{place.name}</h3>
     <p className="mt-1 text-xs text-muted-foreground">{place.address || "Near " + location.label}</p>
+    <p className="mt-2 text-sm">Timing (today): {todayHours(place.openingHours)}</p>{place.openingHours && <p className="text-xs text-muted-foreground">Published schedule; holiday exceptions may apply.</p>}
     {place.dish && <p className="mt-3 text-sm"><span className="font-semibold">Try:</span> {place.dish}</p>}
     {place.review ? <p className="mt-2 text-sm"><span className="font-semibold text-accent">★ {place.review.stars.toFixed(1)}/5</span> · {place.review.count.toLocaleString("en-GB")} reviews <a className="text-xs underline text-muted-foreground" href={place.review.url} target="_blank" rel="noreferrer">Google rating reported by a third party, {place.review.asOf}</a></p> : <p className="mt-2 text-xs text-muted-foreground">Check current Google rating below</p>}
     <p className="mt-2 text-sm">{place.priceGBP !== undefined ? <><strong>£{place.priceGBP.toFixed(2)}</strong> · {place.priceNote} <span className="text-xs text-muted-foreground">(verify before visiting)</span></> : "Menu price not verified"}</p>
