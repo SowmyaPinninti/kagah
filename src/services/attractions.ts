@@ -28,6 +28,7 @@ type OverpassElement = {
 };
 
 function categoryFor(tags: Record<string, string>): AttractionCategory {
+  if (["nightclub", "pub", "bar", "restaurant"].includes(tags.amenity ?? "") || tags.leisure === "dance" || tags.club === "music") return "nightlife";
   if (tags.tourism === "museum" || tags.tourism === "gallery" || tags.amenity === "arts_centre") return "museums";
   if (tags.amenity === "marketplace") return "heritage";
   if (tags.natural === "beach" || tags.leisure === "marina") return "coast";
@@ -46,7 +47,7 @@ const cache = new Map<string, { expires: number; result: Sourced<Attraction[]> }
 const pending = new Map<string, Promise<Sourced<Attraction[]>>>();
 const RADIUS_KM = 5;
 type ExploreCategory = AttractionCategory | "markets";
-const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub|restaurant)$"]'],markets:['["amenity"="marketplace"]']};
+const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub|restaurant)$"]','["leisure"="dance"]','["club"="music"]'],markets:['["amenity"="marketplace"]']};
 
 function buildQuery(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory) {
   const latDelta = radiusKm / 110.5;
@@ -91,7 +92,7 @@ async function requestOverpass(lat: number, lng: number, categories: AttractionC
         detailsUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`,
         city: tags["addr:city"] || tags["addr:town"] || "Near your search",
         lat: point.lat, lng: point.lon,
-        blurb: tags.description || tags.tourism || tags.historic || tags.leisure || "Place listed in OpenStreetMap.",
+        blurb: tags.description || (category === "nightlife" ? (tags.amenity || tags.leisure || tags.club || "Nightlife venue").replaceAll("_"," ") : undefined) || tags.tourism || tags.historic || tags.leisure || "Place listed in OpenStreetMap.",
       }];
     });
     const unique = [...new Map(data.map(item => [item.id, item])).values()];
@@ -109,7 +110,7 @@ function wikiCategory(title: string): AttractionCategory | undefined {
   if (/\b(castle|abbey|cathedral|palace|monument|church|historic house|fortress)\b/i.test(title)) return "heritage";
   if (/\b(beach|marina)\b/i.test(title)) return "coast";
   if (/\b(park|gardens?|nature reserve|woodland)\b/i.test(title)) return "nature";
-  if (/\b(theatre|cinema|concert hall)\b/i.test(title)) return "nightlife";
+  if (/\b(theatre|cinema|concert hall|nightclub|pub|public house|cocktail bar|restaurant)\b/i.test(title)) return "nightlife";
 }
 
 async function requestWikipedia(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number): Promise<Sourced<Attraction[]> | null> {
@@ -153,9 +154,43 @@ async function widerWikipedia(lat:number,lng:number,categories:AttractionCategor
   return {source:"live" as const,provider:"Wikipedia GeoSearch (sampled wider area)",data};
 }
 
+// Independent UK Food Standards Agency register; hygiene scores are not customer reviews.
+// Discover business type identifiers dynamically rather than relying on fixed IDs.
+async function nightlifeRegister(lat:number,lng:number,radiusKm:number):Promise<Sourced<Attraction[]>|null>{
+  const headers={"x-api-version":"2",Accept:"application/json"};
+  const base="https://api.ratings.food.gov.uk/";
+  const get=async(path:string)=>{const response=await fetch(base+path,{headers,signal:AbortSignal.timeout(4500)});if(!response.ok)throw new Error("Register unavailable");return response.json();};
+  try{
+    const types=await get("BusinessTypes") as {businessTypes?:{BusinessTypeId:number;BusinessTypeName:string}[]};
+    const candidates=(types.businessTypes??[]).filter(t=>/pub.*bar.*nightclub|restaurant.*cafe/i.test(t.BusinessTypeName));
+    const responses=await Promise.all(candidates.map(async t=>{
+      try{
+        const params=new URLSearchParams({latitude:String(lat),longitude:String(lng),maxDistanceLimit:String(radiusKm/1.609344),businessTypeId:String(t.BusinessTypeId),sortOptionKey:"distance",pageNumber:"1",pageSize:"100"});
+        return await get("Establishments?"+params) as {establishments?:{FHRSID:number;BusinessName:string;BusinessType:string;AddressLine3?:string;AddressLine4?:string;PostCode?:string;geocode?:{latitude:string|number;longitude:string|number}}[]};
+      }catch{return null;}
+    }));
+    if(!responses.some(Boolean))return null;
+    const data:Attraction[]=responses.flatMap(r=>(r?.establishments??[]).flatMap((v):Attraction[]=>{
+      const x=v.geocode?.latitude,y=v.geocode?.longitude;
+      if(x==null||y==null||String(x).trim()===""||String(y).trim()==="")return [];
+      const pLat=Number(x),pLng=Number(y);
+      if(!v.BusinessName||!Number.isSafeInteger(v.FHRSID)||!Number.isFinite(pLat)||!Number.isFinite(pLng)||Math.abs(pLat)>90||Math.abs(pLng)>180||distanceKm(lat,lng,pLat,pLng)>radiusKm)return [];
+      return [{id:"fsa-"+v.FHRSID,name:v.BusinessName,category:"nightlife",city:v.AddressLine4||v.AddressLine3||v.PostCode||"Near your search",lat:pLat,lng:pLng,blurb:v.BusinessType+" · Food Standards Agency register; confirm current opening hours with the venue.",detailsUrl:"https://ratings.food.gov.uk/business/"+v.FHRSID}];
+    }));
+    return {source:"live",provider:"Food Standards Agency register",data:[...new Map(data.map(v=>[v.id,v])).values()].sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng))};
+  }catch{return null;}
+}
+
 async function requestAttractions(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory): Promise<Sourced<Attraction[]>> {
+  const registerPromise = exploreCategory === "nightlife" ? nightlifeRegister(lat,lng,radiusKm) : Promise.resolve(null);
   const primary = await requestOverpass(lat, lng, categories, PROVIDERS[0], radiusKm, explore, exploreCategory);
-  if (primary) return primary;
+  const register = await registerPromise;
+  if(register?.data.length){
+    const data=[...register.data];
+    for(const item of primary?.data??[]){if(!data.some(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3))data.push(item);else {const i=data.findIndex(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3);data[i]=item;}}
+    return {source:"live",provider:primary?"OpenStreetMap + Food Standards Agency":"Food Standards Agency register",data:data.sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng))};
+  }
+  if (primary?.data.length || (primary && exploreCategory !== "nightlife")) return primary;
   // Independent providers with bounded parallel requests keep the total deadline near 10 seconds.
   const [wiki, backup] = await Promise.all([
     exploreCategory === "markets" ? Promise.resolve(null) : (explore ? widerWikipedia : requestWikipedia)(lat, lng, exploreCategory ? [exploreCategory] : categories, radiusKm),
