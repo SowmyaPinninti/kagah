@@ -28,12 +28,12 @@ type OverpassElement = {
 };
 
 function categoryFor(tags: Record<string, string>): AttractionCategory {
-  if (["nightclub", "pub", "bar", "restaurant"].includes(tags.amenity ?? "") || tags.leisure === "dance" || tags.club === "music") return "nightlife";
+  if (["nightclub", "pub", "bar"].includes(tags.amenity ?? "") || tags.leisure === "dance" || tags.club === "music" || (tags.amenity === "restaurant" && (tags.bar === "yes" || /\b(resto[- ]?bar|restaurant[- &]+bar|bar[- &]+restaurant)\b/i.test(tags.name ?? "")))) return "nightlife";
   if (tags.tourism === "museum" || tags.tourism === "gallery" || tags.amenity === "arts_centre") return "museums";
   if (tags.amenity === "marketplace") return "heritage";
   if (tags.natural === "beach" || tags.leisure === "marina") return "coast";
   if (tags.leisure === "playground" || tags.tourism === "zoo" || tags.tourism === "theme_park" || tags.tourism === "aquarium" || tags.leisure === "water_park") return "family";
-  if (tags.amenity === "theatre" || tags.amenity === "cinema" || ["nightclub", "pub", "bar", "restaurant"].includes(tags.amenity ?? "")) return "nightlife";
+  if (tags.amenity === "theatre" || tags.amenity === "cinema" || ["nightclub", "pub", "bar"].includes(tags.amenity ?? "")) return "nightlife";
   if (tags.historic || tags.tourism === "attraction") return "heritage";
   return "nature";
 }
@@ -47,7 +47,7 @@ const cache = new Map<string, { expires: number; result: Sourced<Attraction[]> }
 const pending = new Map<string, Promise<Sourced<Attraction[]>>>();
 const RADIUS_KM = 5;
 type ExploreCategory = AttractionCategory | "markets";
-const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub|restaurant)$"]','["leisure"="dance"]','["club"="music"]'],markets:['["amenity"="marketplace"]']};
+const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub)$"]','["amenity"="restaurant"]["bar"="yes"]','["amenity"="restaurant"]["name"~"resto.?bar|restaurant.*bar|bar.*restaurant",i]','["leisure"="dance"]','["club"="music"]'],markets:['["amenity"="marketplace"]']};
 
 function buildQuery(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory) {
   const latDelta = radiusKm / 110.5;
@@ -110,7 +110,7 @@ function wikiCategory(title: string): AttractionCategory | undefined {
   if (/\b(castle|abbey|cathedral|palace|monument|church|historic house|fortress)\b/i.test(title)) return "heritage";
   if (/\b(beach|marina)\b/i.test(title)) return "coast";
   if (/\b(park|gardens?|nature reserve|woodland)\b/i.test(title)) return "nature";
-  if (/\b(theatre|cinema|concert hall|nightclub|pub|public house|cocktail bar|restaurant)\b/i.test(title)) return "nightlife";
+  if (/\b(theatre|cinema|concert hall|nightclub|pub|public house|cocktail bar|restobar|restaurant and bar)\b/i.test(title)) return "nightlife";
 }
 
 async function requestWikipedia(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number): Promise<Sourced<Attraction[]> | null> {
@@ -162,7 +162,7 @@ async function nightlifeRegister(lat:number,lng:number,radiusKm:number):Promise<
   const get=async(path:string)=>{const response=await fetch(base+path,{headers,signal:AbortSignal.timeout(4500)});if(!response.ok)throw new Error("Register unavailable");return response.json();};
   try{
     const types=await get("BusinessTypes") as {businessTypes?:{BusinessTypeId:number;BusinessTypeName:string}[]};
-    const candidates=(types.businessTypes??[]).filter(t=>/pub.*bar.*nightclub|restaurant.*cafe/i.test(t.BusinessTypeName));
+    const candidates=(types.businessTypes??[]).filter(t=>/pub.*bar.*nightclub/i.test(t.BusinessTypeName));
     const responses=await Promise.all(candidates.map(async t=>{
       try{
         const params=new URLSearchParams({latitude:String(lat),longitude:String(lng),maxDistanceLimit:String(radiusKm/1.609344),businessTypeId:String(t.BusinessTypeId),sortOptionKey:"distance",pageNumber:"1",pageSize:"100"});
