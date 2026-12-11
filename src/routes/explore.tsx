@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { todayHours } from "@/services/opening-hours";
 import { useEffect, useRef, useState } from "react";
 import { Navigation } from "lucide-react";
 import { TripDiscovery } from "@/components/kagah/TripDiscovery";
@@ -20,24 +21,6 @@ const options = [{id:"whats-on",label:"✨ What’s On"},{id:"heritage",label:"�
 const descriptions = {all:"Discover nearby landmarks, parks, family activities, nightlife and markets.", "whats-on":"Discover seasonal markets, temporary funfairs, pop-up food stalls and special family events.",heritage:"Explore castles, churches, palaces, monuments and historical landmarks.",museums:"Discover museums, art galleries and cultural exhibitions.",nature:"Find public parks, gardens, woodland, lakes and nature reserves.",coast:"Explore beaches, marinas and coastal attractions.",family:"Find theme parks, zoos, aquariums, playgrounds and water parks.",nightlife:"Discover pubs, bars, clubs, restaurant-bars, theatres and cinemas.",markets:"Discover retail markets, local market halls, covered markets, street markets, farmers’ markets and independent stalls."} as const;
 const radii = [1,2,5,10,25,50] as const;
 type Radius = typeof radii[number];
-// Show today's simple weekly schedule in UK time; complex/holiday rules remain unverified.
-function todayHours(schedule?: string) {
-  if (!schedule) return "Unavailable — check venue website";
-  if (schedule === "24/7") return "Listed as 24 hours";
-  const days = ["Mo","Tu","We","Th","Fr","Sa","Su"];
-  const day = new Intl.DateTimeFormat("en-GB",{weekday:"short",timeZone:"Europe/London"}).format(new Date()).slice(0,2);
-  const index=days.indexOf(day);
-  const rules=schedule.split(";").map(s=>s.trim());
-  const matches:string[]=[];
-  for(const rule of rules){
-    const m=rule.match(/^([A-Za-z,-]+)\s+(off|closed|\d{2}:\d{2}-\d{2}:\d{2}(?:,\d{2}:\d{2}-\d{2}:\d{2})*)$/);
-    if(!m || index<0)return "Check venue — complex schedule";
-    const applies=m[1]!.split(",").some(part=>{const [start,end]=part.split("-");const a=days.indexOf(start!),b=end?days.indexOf(end):a;return a>=0&&b>=0&&(a<=b?index>=a&&index<=b:index>=a||index<=b);});
-    if(applies)matches.push(m[2]!);
-  }
-  return matches.length===1 ? (/^(off|closed)$/.test(matches[0]!)?"Listed closed":matches[0]!.replaceAll(",", " · ")) : "Check venue — today's hours not confirmed";
-}
-
 export const Route = createFileRoute("/explore")({
   validateSearch: z.object({ category: Cat.optional(), section: z.enum(["food", "attractions", "stays", "shopping", "events"]).optional(), q: z.string().max(100).optional() }),
   head: () => ({ meta: [
@@ -144,7 +127,7 @@ function Explore() {
             <h3 className="mt-1 text-xl font-bold">{a.name}</h3>
             <p className="mt-2 text-sm text-muted-foreground">{a.blurb}</p>
             <p className="mt-2 text-sm font-medium">{distance(a)<0.1?"Less than 0.1":distance(a).toFixed(1)} miles away · straight-line</p>
-            <p className="mt-2 text-sm">Today: {todayHours(a.openingHours)}</p>
+            <p className="mt-2 text-sm">Timing (today): {todayHours(a.openingHours)}</p>
             {a.openingHours && <p className="text-xs text-muted-foreground">Listed schedule: {a.openingHours}. Holiday exceptions may apply.</p>}
             {a.website && <a className="mt-2 inline-block text-sm underline" href={a.website} target="_blank" rel="noreferrer">Venue website — check hours and admission</a>}
             {a.detailsUrl && <a className="mt-3 inline-block text-sm underline" href={a.detailsUrl} target="_blank" rel="noreferrer">View place source</a>}
