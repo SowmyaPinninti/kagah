@@ -10,7 +10,7 @@ export const FOOD_CATEGORIES = [
 export type FoodCategory = typeof FOOD_CATEGORIES[number]["id"];
 export interface FoodPlace {
   id: string; name: string; address: string; category: Exclude<FoodCategory, "all">; cuisine: string;
-  categories?: FoodCategory[]; lat?: number; lng?: number; source: "live" | "reference"; sourceUrl: string;
+  categories?: FoodCategory[]; lat?: number; lng?: number; source: "live" | "reference"; sourceUrl: string; openingHours?: string;
   dish?: string; priceGBP?: number; priceNote?: string; menuUrl?: string; dishWiki?: string; review?: { stars: number; count: number; asOf: string; url: string };
 }
 export interface FoodResults { data: FoodPlace[]; liveAvailable: boolean }
