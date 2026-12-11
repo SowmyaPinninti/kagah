@@ -131,7 +131,7 @@ function Explore() {
             {a.openingHours && <p className="text-xs text-muted-foreground">Listed schedule: {a.openingHours}. Holiday exceptions may apply.</p>}
             {a.website && <a className="mt-2 inline-block text-sm underline" href={a.website} target="_blank" rel="noreferrer">Venue website — check hours and admission</a>}
             {a.detailsUrl && <a className="mt-3 inline-block text-sm underline" href={a.detailsUrl} target="_blank" rel="noreferrer">View place source</a>}
-            <div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><a href={mapsDirections(`${a.lat},${a.lng}`)} target="_blank" rel="noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button></div>
+            <div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><a href={mapsDirections(`${a.lat},${a.lng}`, found?.data ? `${found.data.lat},${found.data.lng}` : undefined)} target="_blank" rel="noopener noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button></div>
             <div className="mt-4 flex justify-between text-sm">
               <span>{a.fee === "no" || a.priceGBP === 0 ? "Entry: Free (listed)" : a.priceGBP !== undefined ? `Entry: £${a.priceGBP}` : a.fee === "yes" ? "Entry fee required — check venue" : "Entry fee information unavailable"}</span>
               <span>{a.rating === undefined ? "No rating data" : `★ ${a.rating}`}</span>
