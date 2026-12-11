@@ -41,7 +41,7 @@ async function request(url: string, lat: number, lng: number, category: FoodCate
       const kind = classifyFood(t);
       const place: FoodPlace = { id: "osm-food-" + el.type + "-" + el.id, name: t["name"], category: kind, cuisine: t["cuisine"]?.replace(/[_;]/g, " ") || (kind === "world" ? "Cuisine not listed" : kind),
         address: [t["addr:housenumber"],t["addr:street"],t["addr:city"] || t["addr:town"],t["addr:postcode"]].filter(Boolean).join(" "),
-        lat: p.lat, lng: p.lon, source: "live", sourceUrl: "https://www.openstreetmap.org/" + el.type + "/" + el.id };
+        ...(t.opening_hours ? {openingHours:t.opening_hours} : {}), lat: p.lat, lng: p.lon, source: "live", sourceUrl: "https://www.openstreetmap.org/" + el.type + "/" + el.id };
       return matchesFood(place, category) ? [place] : [];
     });
     return [...new Map(data.map(p=>[p.id,p])).values()].sort((a,b)=>distanceKm(lat,lng,a.lat!,a.lng!)-distanceKm(lat,lng,b.lat!,b.lng!)).slice(0,30);
