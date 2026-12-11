@@ -21,9 +21,9 @@ export function distanceKm(lat: number, lng: number, toLat: number, toLng: numbe
   return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
-export function referenceAttractions(lat: number, lng: number, categories: AttractionCategory[] = []): Sourced<Attraction[]> | null {
+export function referenceAttractions(lat: number, lng: number, categories: AttractionCategory[] = [], radiusKm = 5): Sourced<Attraction[]> | null {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-  const data = LANDMARKS.filter(a => (!categories.length || categories.includes(a.category)) && distanceKm(lat, lng, a.lat, a.lng) <= 5)
+  const data = LANDMARKS.filter(a => (!categories.length || categories.includes(a.category)) && distanceKm(lat, lng, a.lat, a.lng) <= radiusKm)
     .sort((a, b) => distanceKm(lat, lng, a.lat, a.lng) - distanceKm(lat, lng, b.lat, b.lng));
   return data.length ? { source: "reference", provider: "Source-linked reference landmarks (not live)", data } : null;
 }
