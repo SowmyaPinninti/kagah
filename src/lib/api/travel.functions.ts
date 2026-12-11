@@ -78,5 +78,5 @@ export const nearbyTripPlaces = createServerFn({method:"POST"})
   .handler(async ({data})=>discoverTripPlaces(data.lat,data.lng,data.kind));
 
 export const upcomingEvents = createServerFn({method:"POST"})
-  .inputValidator((i:unknown)=>z.object({city:z.string().trim().min(2).max(100),keyword:z.string().trim().max(100)}).parse(i))
-  .handler(async ({data})=>discoverEvents(data.city,data.keyword,(globalThis as {process?:{env?:Record<string,string|undefined>}}).process?.env?.TICKETMASTER_API_KEY));
+  .inputValidator((i:unknown)=>z.object({city:z.string().trim().min(2).max(100),keyword:z.string().trim().max(100),nearby:z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),radiusMiles:z.number().min(1).max(50)}).optional()}).parse(i))
+  .handler(async ({data})=>discoverEvents(data.city,data.keyword,(globalThis as {process?:{env?:Record<string,string|undefined>}}).process?.env?.TICKETMASTER_API_KEY,data.nearby));
