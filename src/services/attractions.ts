@@ -54,20 +54,20 @@ const RADIUS_KM = 5;
 type ExploreCategory = AttractionCategory | "markets";
 const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub)$"]','["amenity"="restaurant"]["bar"="yes"]','["amenity"="restaurant"]["name"~"resto.?bar|restaurant.*bar|bar.*restaurant",i]','["leisure"="dance"]','["club"="music"]'],markets:['["shop"="supermarket"]','["shop"="convenience"]["name"~"Tesco|Sainsbury|Asda|Aldi|Lidl|Morrisons|Waitrose|Co-op|Iceland|Marks and Spencer",i]','["amenity"="marketplace"]','["shop"="marketplace"]','["building"="marketplace"]','["name"~"market hall|covered market|indoor market|retail market|farmers.? market|street market|public market",i]']};
 
-function buildQuery(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory) {
+function buildQuery(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory, hallsOnly = false) {
   const latDelta = radiusKm / 110.5;
   const lngDelta = Math.min(180, latDelta / Math.max(0.01, Math.cos(lat * Math.PI / 180)));
   const box = [Math.max(-90, lat - latDelta), Math.max(-180, lng - lngDelta),
     Math.min(90, lat + latDelta), Math.min(180, lng + lngDelta)].map(n => n.toFixed(5)).join(",");
   const selected = categories.length ? categories : Object.keys(OSM_FILTERS) as AttractionCategory[];
-  const filters = [...new Set(exploreCategory === "markets" ? EXTRA.markets : [...(exploreCategory ? OSM_FILTERS[exploreCategory] : selected.flatMap(category => OSM_FILTERS[category])), ...(explore ? (exploreCategory ? EXTRA[exploreCategory] : Object.values(EXTRA).flat()) : [])])];
+  const filters = [...new Set(exploreCategory === "markets" ? (hallsOnly ? EXTRA.markets.slice(2) : EXTRA.markets) : [...(exploreCategory ? OSM_FILTERS[exploreCategory] : selected.flatMap(category => OSM_FILTERS[category])), ...(explore ? (exploreCategory ? EXTRA[exploreCategory] : Object.values(EXTRA).flat()) : [])])];
   // Bounding boxes are cheaper than around queries; look up only named objects.
   const selectors = filters.map(filter => `nwr${filter}[~"^name(:en)?$"~"."];`).join("\n");
   return `[out:json][timeout:4][bbox:${box}];(\n${selectors}\n);out body center qt 1000;`;
 }
 
-async function requestOverpass(lat: number, lng: number, categories: AttractionCategory[], provider: typeof PROVIDERS[number], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory): Promise<Sourced<Attraction[]> | null> {
-  const query = buildQuery(lat, lng, categories, radiusKm, explore, exploreCategory);
+async function requestOverpass(lat: number, lng: number, categories: AttractionCategory[], provider: typeof PROVIDERS[number], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory, hallsOnly = false): Promise<Sourced<Attraction[]> | null> {
+  const query = buildQuery(lat, lng, categories, radiusKm, explore, exploreCategory, hallsOnly);
   try {
     const response = await fetch(`${provider.url}?${new URLSearchParams({ data: query })}`, {
       headers: { Accept: "application/json" },
@@ -90,7 +90,7 @@ async function requestOverpass(lat: number, lng: number, categories: AttractionC
       if (exploreCategory && (exploreCategory === "markets" ? !isMarket(tags) : category !== exploreCategory || isMarket(tags))) return [];
       let website: string | undefined;
       try { const url = new URL(tags.website || tags["contact:website"] || ""); if (url.protocol === "https:" || url.protocol === "http:") website = url.href; } catch { /* no website */ }
-      if (categories.length && !categories.includes(category)) return [];
+      if (exploreCategory !== "markets" && categories.length && !categories.includes(category)) return [];
       return [{
         id: `osm-${element.type}-${element.id}`,
         name, category, ...(website ? {website} : {}), ...(tags.fee ? {fee:tags.fee} : {}), ...(tags.opening_hours ? {openingHours:tags.opening_hours} : {}), market: isMarket(tags),
@@ -187,26 +187,44 @@ async function foodBusinessRegister(lat:number,lng:number,radiusKm:number,kind:"
 }
 
 async function requestAttractions(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory): Promise<Sourced<Attraction[]>> {
-  const registerPromise = exploreCategory === "nightlife" || exploreCategory === "markets" ? foodBusinessRegister(lat,lng,radiusKm,exploreCategory) : Promise.resolve(null);
+  if (exploreCategory === "markets") {
+    // Query halls separately so large supermarket result sets cannot crowd them out.
+    const [primary, halls, register] = await Promise.all([
+      requestOverpass(lat,lng,categories,PROVIDERS[0],radiusKm,explore,"markets"),
+      requestOverpass(lat,lng,categories,PROVIDERS[1],radiusKm,explore,"markets",true),
+      foodBusinessRegister(lat,lng,radiusKm,"markets"),
+    ]);
+    const data:Attraction[]=[];
+    const normalize=(name:string)=>name.toLowerCase().replace(/[^a-z0-9]/g,"");
+    for(const item of [...(register?.data??[]),...(primary?.data??[]),...(halls?.data??[])]) {
+      const i=data.findIndex(p=>p.id===item.id || (normalize(p.name)===normalize(item.name)&&distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3));
+      if(i<0)data.push(item);else data[i]={...data[i],...item};
+    }
+    let includedReference=false;
+    if(distanceKm(lat,lng,52.707642,-2.756487)<=radiusKm && !data.some(p=>/market hall|covered market/i.test(p.name)&&distanceKm(p.lat,p.lng,52.707642,-2.756487)<0.3)){
+      includedReference=true;
+      data.push({id:"ref-shrewsbury-market-hall",name:"Shrewsbury Market Hall",category:"heritage",market:true,city:"Shrewsbury",lat:52.707642,lng:-2.756487,website:"https://www.shrewsburymarkethall.co.uk/visit/",detailsUrl:"https://en.wikipedia.org/wiki/Shrewsbury_Market_Hall",blurb:"Reference listing · Indoor retail market with independent traders; check official site for trading days and hours."});
+    }
+    if(data.length||primary||halls||register)return {source:includedReference?"reference":"live",provider:includedReference?"Market sources + source-linked reference":"OpenStreetMap / Food Standards Agency",data:data.sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng))};
+    throw new Error("Market search is temporarily unavailable. Please try again.");
+  }
+  const registerPromise = exploreCategory === "nightlife" ? foodBusinessRegister(lat,lng,radiusKm,exploreCategory) : Promise.resolve(null);
   const primary = await requestOverpass(lat, lng, categories, PROVIDERS[0], radiusKm, explore, exploreCategory);
-  const marketBackup = exploreCategory === "markets" && !primary?.data.some(p=>/market hall|marketplace|covered market/i.test(p.name)) ? await requestOverpass(lat,lng,categories,PROVIDERS[1],radiusKm,explore,exploreCategory) : null;
   const register = await registerPromise;
   if(register?.data.length){
     const data=[...register.data];
-    for(const item of [...(marketBackup?.data??[]),...(primary?.data??[])]){if(!data.some(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3))data.push(item);else {const i=data.findIndex(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3);data[i]=item;}}
-    return {source:"live",provider:primary||marketBackup?"OpenStreetMap + Food Standards Agency":"Food Standards Agency register",data:data.sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng))};
+    for(const item of [...(primary?.data??[])]){if(!data.some(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3))data.push(item);else {const i=data.findIndex(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3);data[i]=item;}}
+    return {source:"live",provider:primary?"OpenStreetMap + Food Standards Agency":"Food Standards Agency register",data:data.sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng))};
   }
-  if(marketBackup?.data.length && !primary?.data.length) return marketBackup;
-  if (primary?.data.length || (primary && exploreCategory !== "nightlife" && exploreCategory !== "markets")) return primary;
+  if (primary?.data.length || (primary && exploreCategory !== "nightlife")) return primary;
   // Independent providers with bounded parallel requests keep the total deadline near 10 seconds.
   const [wiki, backup] = await Promise.all([
-    exploreCategory === "markets" ? Promise.resolve(null) : (explore ? widerWikipedia : requestWikipedia)(lat, lng, exploreCategory ? [exploreCategory] : categories, radiusKm),
+    (explore ? widerWikipedia : requestWikipedia)(lat, lng, exploreCategory ? [exploreCategory] : categories, radiusKm),
     requestOverpass(lat, lng, categories, PROVIDERS[1], radiusKm, explore, exploreCategory),
   ]);
   if (backup?.data.length) return backup;
   if (wiki?.data.length) return wiki;
-  if(exploreCategory === "markets" && distanceKm(lat,lng,52.707642,-2.756487)<=radiusKm) return {source:"reference",provider:"Source-linked market reference",data:[{id:"ref-shrewsbury-market-hall",name:"Shrewsbury Market Hall",category:"heritage",market:true,city:"Shrewsbury",lat:52.707642,lng:-2.756487,website:"https://www.shrewsburymarkethall.co.uk/visit/",detailsUrl:"https://en.wikipedia.org/wiki/Shrewsbury_Market_Hall",blurb:"Indoor retail market with independent traders; check official site for trading days and hours."}]};
-  const reference = exploreCategory === "markets" ? null : referenceAttractions(lat, lng, exploreCategory ? [exploreCategory] : categories, radiusKm);
+  const reference = referenceAttractions(lat, lng, exploreCategory ? [exploreCategory] : categories, radiusKm);
   if (reference) return reference;
   if (backup || wiki) return (backup ?? wiki)!;
   throw new Error("The attraction search service is temporarily busy or unavailable. Please try again.");
