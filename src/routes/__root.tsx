@@ -26,7 +26,6 @@ function SiteHeader() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
         <Link to="/" className="font-display text-2xl font-bold text-primary">Kagah</Link>
         <nav className="flex gap-1 overflow-x-auto text-sm font-medium">
-          <Link to="/explore" search={{ section: "food" }} className="rounded-full px-3 py-1.5 text-muted-foreground hover:text-foreground" activeOptions={{ exact: true, includeSearch: true }} activeProps={{ className: "bg-secondary text-foreground" }}>Food</Link>
           {NAV.map((n) => (
             <Link key={n.to} to={n.to} className="rounded-full px-3 py-1.5 text-muted-foreground hover:text-foreground" activeProps={{ className: "bg-secondary text-foreground" }}>{n.label}</Link>
           ))}
