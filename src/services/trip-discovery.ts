@@ -1,6 +1,6 @@
 import { distanceKm } from "./attraction-reference";
 export type DiscoveryKind = "stays" | "shopping" | "events";
-export interface DiscoveryPlace { id: string; name: string; kind: string; lat: number; lng: number; distance: number; sourceUrl: string }
+export interface DiscoveryPlace { id: string; name: string; kind: string; lat: number; lng: number; distance: number; sourceUrl: string; openingHours?: string }
 const selectors: Record<DiscoveryKind,string> = {
   stays: '["tourism"~"^(hotel|hostel|guest_house|motel|apartment|camp_site)$"]',
   shopping: '["shop"~"^(mall|department_store|clothes|gift|souvenir|books|supermarket|marketplace)$"]',
@@ -20,7 +20,7 @@ export async function discoverTripPlaces(lat:number,lng:number,kind:DiscoveryKin
         if (!t.name || !["node","way","relation"].includes(el.type) || !Number.isSafeInteger(el.id) || typeof p.lat!=="number" || typeof p.lon!=="number" || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue;
         const distance=distanceKm(lat,lng,p.lat,p.lon);
         if(distance>5) continue;
-        places.push({id:"osm-"+el.type+"-"+el.id,name:t.name,kind:(t.tourism??t.shop??t.sport??t.leisure??t.amenity??kind).replace(/_/g," "),lat:p.lat,lng:p.lon,distance,sourceUrl:"https://www.openstreetmap.org/"+el.type+"/"+el.id});
+        places.push({id:"osm-"+el.type+"-"+el.id,name:t.name,kind:(t.tourism??t.shop??t.sport??t.leisure??t.amenity??kind).replace(/_/g," "),lat:p.lat,lng:p.lon,distance,...(t.opening_hours ? {openingHours:t.opening_hours} : {}),sourceUrl:"https://www.openstreetmap.org/"+el.type+"/"+el.id});
       }
       return {liveAvailable:true, data:places.sort((a,b)=>a.distance-b.distance).slice(0,24)};
     } catch { /* try alternate endpoint */ }
