@@ -28,7 +28,7 @@ type OverpassElement = {
 };
 
 function isMarket(tags:Record<string,string>) {
-  if(tags.amenity==="marketplace" || tags.shop==="marketplace" || tags.building==="marketplace") return true;
+  if(tags.amenity==="marketplace" || tags.shop==="marketplace" || tags.building==="marketplace" || tags.shop==="supermarket" || (tags.shop==="convenience" && /\b(tesco|sainsbury|asda|aldi|lidl|morrisons|waitrose|co-op|coop|m&s|marks and spencer|iceland)\b/i.test(tags.brand??tags.name??""))) return true;
   const name=tags.name??tags["name:en"]??"";
   return /\b(market hall|covered market|indoor market|retail market|farmers.? market|street market|market place|marketplace|public market)\b/i.test(name) && !/\b(old|former|supermarket|car park|cinema|theatre)\b/i.test(name) && !["supermarket","convenience"].includes(tags.shop??"") && !["cinema","theatre"].includes(tags.amenity??"");
 }
@@ -52,7 +52,7 @@ const cache = new Map<string, { expires: number; result: Sourced<Attraction[]> }
 const pending = new Map<string, Promise<Sourced<Attraction[]>>>();
 const RADIUS_KM = 5;
 type ExploreCategory = AttractionCategory | "markets";
-const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub)$"]','["amenity"="restaurant"]["bar"="yes"]','["amenity"="restaurant"]["name"~"resto.?bar|restaurant.*bar|bar.*restaurant",i]','["leisure"="dance"]','["club"="music"]'],markets:['["amenity"="marketplace"]','["shop"="marketplace"]','["building"="marketplace"]','["name"~"market hall|covered market|indoor market|retail market|farmers.? market|street market|public market",i]']};
+const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub)$"]','["amenity"="restaurant"]["bar"="yes"]','["amenity"="restaurant"]["name"~"resto.?bar|restaurant.*bar|bar.*restaurant",i]','["leisure"="dance"]','["club"="music"]'],markets:['["shop"="supermarket"]','["shop"="convenience"]["name"~"Tesco|Sainsbury|Asda|Aldi|Lidl|Morrisons|Waitrose|Co-op|Iceland|Marks and Spencer",i]','["amenity"="marketplace"]','["shop"="marketplace"]','["building"="marketplace"]','["name"~"market hall|covered market|indoor market|retail market|farmers.? market|street market|public market",i]']};
 
 function buildQuery(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory) {
   const latDelta = radiusKm / 110.5;
@@ -97,7 +97,7 @@ async function requestOverpass(lat: number, lng: number, categories: AttractionC
         detailsUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`,
         city: tags["addr:city"] || tags["addr:town"] || "Near your search",
         lat: point.lat, lng: point.lon,
-        blurb: tags.description || (category === "nightlife" ? (tags.amenity || tags.leisure || tags.club || "Nightlife venue").replaceAll("_"," ") : undefined) || tags.tourism || tags.historic || tags.leisure || "Place listed in OpenStreetMap.",
+        blurb: tags.description || (tags.shop === "supermarket" || tags.shop === "convenience" ? "Retail supermarket / grocery store" : undefined) || (category === "nightlife" ? (tags.amenity || tags.leisure || tags.club || "Nightlife venue").replaceAll("_"," ") : undefined) || tags.tourism || tags.historic || tags.leisure || "Place listed in OpenStreetMap.",
       }];
     });
     const unique = [...new Map(data.map(item => [item.id, item])).values()];
