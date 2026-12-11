@@ -44,6 +44,7 @@ function Explore() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const requestId = useRef(0);
+  const lastAutoQuery = useRef("");
   const loadCategory = category === "whats-on" ? undefined : category;
 
   const loadAttractions = async (location: GeoLocation, miles: Radius = radius) => {
@@ -63,15 +64,15 @@ function Explore() {
   };
   useEffect(()=>{if(found?.data){setItems([]);setProvider("");void loadAttractions(found.data);}},[category, radius, found]);
 
-  const search = async (useDevice = false) => {
-    if (busy || (!useDevice && query.trim().length < 2)) return;
+  const search = async (useDevice = false, submittedQuery = query) => {
+    if (busy || (!useDevice && submittedQuery.trim().length < 2)) return;
     ++requestId.current; setBusy(true); setError(""); setItems([]); setProvider(""); setFound(null);
     try {
       const location: Sourced<GeoLocation | null> = useDevice
         ? { source: "live", provider: "Device location (approximate)", data: {
             query: "", label: "Near your location", region: "", ...await requestApproximateLocation(),
           } }
-        : await locate({ data: { query: query.trim() } });
+        : await locate({ data: { query: submittedQuery.trim() } });
       if (!location.data) {
         setError("We couldn't find that location. Try another UK town, city or full postcode.");
         return;
@@ -83,6 +84,16 @@ function Explore() {
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     } finally { setBusy(false); }
   };
+
+  useEffect(() => {
+    if (section && section !== "attractions") return;
+    const incoming = q?.trim() ?? "";
+    if (!incoming) { lastAutoQuery.current = ""; return; }
+    if (busy || incoming.length < 2 || lastAutoQuery.current === incoming) return;
+    lastAutoQuery.current = incoming;
+    setQuery(incoming);
+    void search(false, incoming);
+  }, [q, section, busy]);
 
   const distance = (a: Attraction) => found?.data ? distanceKm(found.data.lat, found.data.lng, a.lat, a.lng) / 1.609344 : 0;
   const visibleItems = items.filter(a => distance(a) <= radius && (!category || (category === "markets" ? a.market : category !== "whats-on" && !a.market && a.category === category))).sort((a,b)=>distance(a)-distance(b));
@@ -131,7 +142,7 @@ function Explore() {
             {a.openingHours && <p className="text-xs text-muted-foreground">Listed schedule: {a.openingHours}. Holiday exceptions may apply.</p>}
             {a.website && <a className="mt-2 inline-block text-sm underline" href={a.website} target="_blank" rel="noreferrer">Venue website — check hours and admission</a>}
             {a.detailsUrl && <a className="mt-3 inline-block text-sm underline" href={a.detailsUrl} target="_blank" rel="noreferrer">View place source</a>}
-            <div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><a href={mapsSearch(`${a.name}, ${a.lat},${a.lng}`)} target="_top" rel="noopener noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button></div>
+            <div className="mt-3 flex flex-wrap gap-2"><Button asChild size="sm"><a href={mapsSearch(`${a.name}, ${a.lat},${a.lng}`)} target="_blank" rel="noopener noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button></div>
             <div className="mt-4 flex justify-between text-sm">
               <span>{a.fee === "no" || a.priceGBP === 0 ? "Entry: Free (listed)" : a.priceGBP !== undefined ? `Entry: £${a.priceGBP}` : a.fee === "yes" ? "Entry fee required — check venue" : "Entry fee information unavailable"}</span>
               <span>{a.rating === undefined ? "No rating data" : `★ ${a.rating}`}</span>
