@@ -24,9 +24,9 @@ const AttractionCat = z.enum(["heritage", "nature", "museums", "coast", "family"
 export const nearbyAttractions = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({
     lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180),
-    categories: z.array(AttractionCat).max(6).default([]),
+    categories: z.array(AttractionCat).max(6).default([]), radiusMiles: z.union([z.literal(1),z.literal(2),z.literal(5),z.literal(10),z.literal(25),z.literal(50)]).optional(),
   }).parse(i))
-  .handler(async ({ data }) => findNearbyAttractions(data.lat, data.lng, data.categories));
+  .handler(async ({ data }) => findNearbyAttractions(data.lat, data.lng, data.categories, data.radiusMiles === undefined ? undefined : data.radiusMiles * 1.609344, data.radiusMiles !== undefined));
 
 const Cat = AttractionCat;
 export const planTrip = createServerFn({ method: "POST" })
