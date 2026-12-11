@@ -27,10 +27,15 @@ type OverpassElement = {
   tags?: Record<string, string>;
 };
 
+function isMarket(tags:Record<string,string>) {
+  if(tags.amenity==="marketplace" || tags.shop==="marketplace" || tags.building==="marketplace") return true;
+  const name=tags.name??tags["name:en"]??"";
+  return /\b(market hall|covered market|indoor market|retail market|farmers.? market|street market|market place|marketplace|public market)\b/i.test(name) && !/\b(old|former|supermarket|car park|cinema|theatre)\b/i.test(name) && !["supermarket","convenience"].includes(tags.shop??"") && !["cinema","theatre"].includes(tags.amenity??"");
+}
 function categoryFor(tags: Record<string, string>): AttractionCategory {
   if (["nightclub", "pub", "bar"].includes(tags.amenity ?? "") || tags.leisure === "dance" || tags.club === "music" || (tags.amenity === "restaurant" && (tags.bar === "yes" || /\b(resto[- ]?bar|restaurant[- &]+bar|bar[- &]+restaurant)\b/i.test(tags.name ?? "")))) return "nightlife";
   if (tags.tourism === "museum" || tags.tourism === "gallery" || tags.amenity === "arts_centre") return "museums";
-  if (tags.amenity === "marketplace") return "heritage";
+  if (isMarket(tags)) return "heritage";
   if (tags.natural === "beach" || tags.leisure === "marina") return "coast";
   if (tags.leisure === "playground" || tags.tourism === "zoo" || tags.tourism === "theme_park" || tags.tourism === "aquarium" || tags.leisure === "water_park") return "family";
   if (tags.amenity === "theatre" || tags.amenity === "cinema" || ["nightclub", "pub", "bar"].includes(tags.amenity ?? "")) return "nightlife";
@@ -47,7 +52,7 @@ const cache = new Map<string, { expires: number; result: Sourced<Attraction[]> }
 const pending = new Map<string, Promise<Sourced<Attraction[]>>>();
 const RADIUS_KM = 5;
 type ExploreCategory = AttractionCategory | "markets";
-const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub)$"]','["amenity"="restaurant"]["bar"="yes"]','["amenity"="restaurant"]["name"~"resto.?bar|restaurant.*bar|bar.*restaurant",i]','["leisure"="dance"]','["club"="music"]'],markets:['["amenity"="marketplace"]']};
+const EXTRA: Record<ExploreCategory,string[]> = {heritage:[],nature:['["leisure"~"^(garden|nature_reserve)$"]', '["natural"~"^(water|wood|waterfall)$"]'],museums:['["tourism"="gallery"]'],coast:[],family:['["leisure"="water_park"]','["tourism"="aquarium"]'],nightlife:['["amenity"~"^(pub|bar|nightclub)$"]','["amenity"="restaurant"]["bar"="yes"]','["amenity"="restaurant"]["name"~"resto.?bar|restaurant.*bar|bar.*restaurant",i]','["leisure"="dance"]','["club"="music"]'],markets:['["amenity"="marketplace"]','["shop"="marketplace"]','["building"="marketplace"]','["name"~"market hall|covered market|indoor market|retail market|farmers.? market|street market|public market",i]']};
 
 function buildQuery(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory) {
   const latDelta = radiusKm / 110.5;
@@ -82,13 +87,13 @@ async function requestOverpass(lat: number, lng: number, categories: AttractionC
           Math.abs(point.lat) > 90 || Math.abs(point.lon) > 180 ||
           distanceKm(lat, lng, point.lat, point.lon) > radiusKm) return [];
       const category = categoryFor(tags);
-      if (exploreCategory && (exploreCategory === "markets" ? tags.amenity !== "marketplace" : category !== exploreCategory || tags.amenity === "marketplace")) return [];
+      if (exploreCategory && (exploreCategory === "markets" ? !isMarket(tags) : category !== exploreCategory || isMarket(tags))) return [];
       let website: string | undefined;
       try { const url = new URL(tags.website || tags["contact:website"] || ""); if (url.protocol === "https:" || url.protocol === "http:") website = url.href; } catch { /* no website */ }
       if (categories.length && !categories.includes(category)) return [];
       return [{
         id: `osm-${element.type}-${element.id}`,
-        name, category, ...(website ? {website} : {}), ...(tags.fee ? {fee:tags.fee} : {}), ...(tags.opening_hours ? {openingHours:tags.opening_hours} : {}), market: tags.amenity === "marketplace",
+        name, category, ...(website ? {website} : {}), ...(tags.fee ? {fee:tags.fee} : {}), ...(tags.opening_hours ? {openingHours:tags.opening_hours} : {}), market: isMarket(tags),
         detailsUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`,
         city: tags["addr:city"] || tags["addr:town"] || "Near your search",
         lat: point.lat, lng: point.lon,
@@ -190,7 +195,7 @@ async function requestAttractions(lat: number, lng: number, categories: Attracti
     for(const item of primary?.data??[]){if(!data.some(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3))data.push(item);else {const i=data.findIndex(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3);data[i]=item;}}
     return {source:"live",provider:primary?"OpenStreetMap + Food Standards Agency":"Food Standards Agency register",data:data.sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng))};
   }
-  if (primary?.data.length || (primary && exploreCategory !== "nightlife")) return primary;
+  if (primary?.data.length || (primary && exploreCategory !== "nightlife" && exploreCategory !== "markets")) return primary;
   // Independent providers with bounded parallel requests keep the total deadline near 10 seconds.
   const [wiki, backup] = await Promise.all([
     exploreCategory === "markets" ? Promise.resolve(null) : (explore ? widerWikipedia : requestWikipedia)(lat, lng, exploreCategory ? [exploreCategory] : categories, radiusKm),
@@ -198,6 +203,7 @@ async function requestAttractions(lat: number, lng: number, categories: Attracti
   ]);
   if (backup?.data.length) return backup;
   if (wiki?.data.length) return wiki;
+  if(exploreCategory === "markets" && distanceKm(lat,lng,52.707642,-2.756487)<=radiusKm) return {source:"reference",provider:"Source-linked market reference",data:[{id:"ref-shrewsbury-market-hall",name:"Shrewsbury Market Hall",category:"heritage",market:true,city:"Shrewsbury",lat:52.707642,lng:-2.756487,website:"https://www.shrewsburymarkethall.co.uk/visit/",detailsUrl:"https://en.wikipedia.org/wiki/Shrewsbury_Market_Hall",blurb:"Indoor retail market with independent traders; check official site for trading days and hours."}]};
   const reference = exploreCategory === "markets" ? null : referenceAttractions(lat, lng, exploreCategory ? [exploreCategory] : categories, radiusKm);
   if (reference) return reference;
   if (backup || wiki) return (backup ?? wiki)!;
