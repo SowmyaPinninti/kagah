@@ -161,13 +161,13 @@ async function widerWikipedia(lat:number,lng:number,categories:AttractionCategor
 
 // Independent UK Food Standards Agency register; hygiene scores are not customer reviews.
 // Discover business type identifiers dynamically rather than relying on fixed IDs.
-async function nightlifeRegister(lat:number,lng:number,radiusKm:number):Promise<Sourced<Attraction[]>|null>{
+async function foodBusinessRegister(lat:number,lng:number,radiusKm:number,kind:"nightlife"|"markets"):Promise<Sourced<Attraction[]>|null>{
   const headers={"x-api-version":"2",Accept:"application/json"};
   const base="https://api.ratings.food.gov.uk/";
   const get=async(path:string)=>{const response=await fetch(base+path,{headers,signal:AbortSignal.timeout(4500)});if(!response.ok)throw new Error("Register unavailable");return response.json();};
   try{
     const types=await get("BusinessTypes") as {businessTypes?:{BusinessTypeId:number;BusinessTypeName:string}[]};
-    const candidates=(types.businessTypes??[]).filter(t=>/pub.*bar.*nightclub/i.test(t.BusinessTypeName));
+    const candidates=(types.businessTypes??[]).filter(t=>(kind === "markets" ? /supermarket|hypermarket/i : /pub.*bar.*nightclub/i).test(t.BusinessTypeName));
     const responses=await Promise.all(candidates.map(async t=>{
       try{
         const params=new URLSearchParams({latitude:String(lat),longitude:String(lng),maxDistanceLimit:String(radiusKm/1.609344),businessTypeId:String(t.BusinessTypeId),sortOptionKey:"distance",pageNumber:"1",pageSize:"100"});
@@ -180,21 +180,23 @@ async function nightlifeRegister(lat:number,lng:number,radiusKm:number):Promise<
       if(x==null||y==null||String(x).trim()===""||String(y).trim()==="")return [];
       const pLat=Number(x),pLng=Number(y);
       if(!v.BusinessName||!Number.isSafeInteger(v.FHRSID)||!Number.isFinite(pLat)||!Number.isFinite(pLng)||Math.abs(pLat)>90||Math.abs(pLng)>180||distanceKm(lat,lng,pLat,pLng)>radiusKm)return [];
-      return [{id:"fsa-"+v.FHRSID,name:v.BusinessName,category:"nightlife",city:v.AddressLine4||v.AddressLine3||v.PostCode||"Near your search",lat:pLat,lng:pLng,blurb:v.BusinessType+" · Food Standards Agency register; confirm current opening hours with the venue.",detailsUrl:"https://ratings.food.gov.uk/business/"+v.FHRSID}];
+      return [{id:"fsa-"+v.FHRSID,name:v.BusinessName,category:kind === "markets" ? "heritage" : "nightlife",market:kind === "markets",city:v.AddressLine4||v.AddressLine3||v.PostCode||"Near your search",lat:pLat,lng:pLng,blurb:v.BusinessType+" · Food Standards Agency register; confirm current opening hours with the venue.",detailsUrl:"https://ratings.food.gov.uk/business/"+v.FHRSID}];
     }));
     return {source:"live",provider:"Food Standards Agency register",data:[...new Map(data.map(v=>[v.id,v])).values()].sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng))};
   }catch{return null;}
 }
 
 async function requestAttractions(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number, explore: boolean, exploreCategory?: ExploreCategory): Promise<Sourced<Attraction[]>> {
-  const registerPromise = exploreCategory === "nightlife" ? nightlifeRegister(lat,lng,radiusKm) : Promise.resolve(null);
+  const registerPromise = exploreCategory === "nightlife" || exploreCategory === "markets" ? foodBusinessRegister(lat,lng,radiusKm,exploreCategory) : Promise.resolve(null);
   const primary = await requestOverpass(lat, lng, categories, PROVIDERS[0], radiusKm, explore, exploreCategory);
+  const marketBackup = exploreCategory === "markets" && !primary?.data.some(p=>/market hall|marketplace|covered market/i.test(p.name)) ? await requestOverpass(lat,lng,categories,PROVIDERS[1],radiusKm,explore,exploreCategory) : null;
   const register = await registerPromise;
   if(register?.data.length){
     const data=[...register.data];
-    for(const item of primary?.data??[]){if(!data.some(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3))data.push(item);else {const i=data.findIndex(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3);data[i]=item;}}
-    return {source:"live",provider:primary?"OpenStreetMap + Food Standards Agency":"Food Standards Agency register",data:data.sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng))};
+    for(const item of [...(marketBackup?.data??[]),...(primary?.data??[])]){if(!data.some(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3))data.push(item);else {const i=data.findIndex(p=>p.name.toLowerCase().replace(/[^a-z0-9]/g,"")===item.name.toLowerCase().replace(/[^a-z0-9]/g,"") && distanceKm(p.lat,p.lng,item.lat,item.lng)<0.3);data[i]=item;}}
+    return {source:"live",provider:primary||marketBackup?"OpenStreetMap + Food Standards Agency":"Food Standards Agency register",data:data.sort((a,b)=>distanceKm(lat,lng,a.lat,a.lng)-distanceKm(lat,lng,b.lat,b.lng))};
   }
+  if(marketBackup?.data.length && !primary?.data.length) return marketBackup;
   if (primary?.data.length || (primary && exploreCategory !== "nightlife" && exploreCategory !== "markets")) return primary;
   // Independent providers with bounded parallel requests keep the total deadline near 10 seconds.
   const [wiki, backup] = await Promise.all([
