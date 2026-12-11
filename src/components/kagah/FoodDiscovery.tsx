@@ -7,7 +7,7 @@ import { locate, nearbyFood } from "@/lib/api/travel.functions";
 import { requestApproximateLocation } from "@/lib/device-location";
 import { FOOD_CATEGORIES, type FoodCategory, type FoodPlace } from "@/services/food-types";
 import { foodReferences } from "@/services/food-reference";
-import { mapsDirections, mapsSearch } from "@/services/maps-links";
+import { mapsSearch } from "@/services/maps-links";
 import type { GeoLocation } from "@/services/types";
 import { SourceBadge } from "./SourceBadge";
 import { PlacePhoto } from "./PlacePhoto";
@@ -23,7 +23,6 @@ function regionalDishes(location: GeoLocation) {
 function FoodCard({ place, location }: { place: FoodPlace; location: GeoLocation }) {
   const label = place.name + ", " + (place.address || (location.label === "Near your location" ? `${place.lat ?? location.lat},${place.lng ?? location.lng}` : location.label));
   const map = mapsSearch(label);
-  const destination = place.lat !== undefined && place.lng !== undefined ? `${place.lat},${place.lng}` : label;
   return <article className="rounded-xl border border-border bg-card p-4 shadow-card">
     <PlacePhoto id={place.id} name={place.name} lat={place.lat} lng={place.lng} dishWiki={place.dishWiki} mapsUrl={map} />
     <div className="flex flex-wrap items-center gap-2"><SourceBadge source={place.source} /><span className="text-xs text-accent">{place.cuisine}</span></div>
@@ -34,7 +33,7 @@ function FoodCard({ place, location }: { place: FoodPlace; location: GeoLocation
     {place.review ? <p className="mt-2 text-sm"><span className="font-semibold text-accent">★ {place.review.stars.toFixed(1)}/5</span> · {place.review.count.toLocaleString("en-GB")} reviews <a className="text-xs underline text-muted-foreground" href={place.review.url} target="_blank" rel="noreferrer">Google rating reported by a third party, {place.review.asOf}</a></p> : <p className="mt-2 text-xs text-muted-foreground">Check current Google rating below</p>}
     <p className="mt-2 text-sm">{place.priceGBP !== undefined ? <><strong>£{place.priceGBP.toFixed(2)}</strong> · {place.priceNote} <span className="text-xs text-muted-foreground">(verify before visiting)</span></> : "Menu price not verified"}</p>
     <div className="mt-4 flex flex-wrap gap-2">
-      <Button asChild size="sm"><a href={mapsDirections(destination)} target="_top" rel="noopener noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button>
+      <Button asChild size="sm"><a href={mapsSearch(label)} target="_top" rel="noopener noreferrer"><Navigation className="h-4 w-4" /> Directions</a></Button>
       <Button asChild size="sm" variant="outline"><a href={map} target="_blank" rel="noreferrer"><Star className="h-4 w-4" /> Google reviews & photos</a></Button>
     </div>
     <a href={place.menuUrl || place.sourceUrl} className="mt-3 inline-block text-sm text-accent underline" target="_blank" rel="noreferrer">{place.source === "reference" ? "Menu / venue source" : "OpenStreetMap listing"}</a>
