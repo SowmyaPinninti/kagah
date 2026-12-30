@@ -19,8 +19,9 @@ The optional AI gateway selects a restricted tool plan; existing services retrie
 |---|---|
 | Locations | Postcodes.io, Open-Meteo / GeoNames |
 | Places | OpenStreetMap, Wikipedia and labelled reference listings |
+| Food discovery | OpenStreetMap; Food Standards Agency register fallback for All food (restaurants/cafés/canteens, no verified cuisine or customer ratings). Public data under the Open Government Licence. |
 | Road routes | OSRM / OpenStreetMap; no live traffic |
-| Hotels, restaurants, fares | Provider links; live reviews, room rates and fares are not automatically retrieved |
+| Hotels, restaurant reviews, fares | Provider links; live reviews, room rates and fares are not automatically retrieved |
 | Events | Optional Ticketmaster feed; event status is not seat inventory |
 | Budget | Illustrative assumptions, not actual prices |
 
