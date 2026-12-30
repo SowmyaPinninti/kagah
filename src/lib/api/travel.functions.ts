@@ -1,3 +1,4 @@
+import { STAY_RADII_KM } from "@/services/accommodation";
 import { discoverTripPlaces } from "@/services/trip-discovery";
 import { discoverEvents } from "@/services/events";
 import { createServerFn } from "@tanstack/react-start";
@@ -74,7 +75,7 @@ export const loadPlacePhoto = createServerFn({ method: "POST" })
   .handler(async ({ data }) => findPlacePhoto(data));
 
 export const nearbyTripPlaces = createServerFn({method:"POST"})
-  .inputValidator((i:unknown)=>z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),kind:z.enum(["stays","shopping","events"]),radiusKm:z.union([z.literal(2),z.literal(5),z.literal(10),z.literal(20)]).default(5)}).parse(i))
+  .inputValidator((i:unknown)=>z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),kind:z.enum(["stays","shopping","events"]),radiusKm:z.number().refine(n=>[2,5,10,20,...STAY_RADII_KM].includes(n)).default(5)}).parse(i))
   .handler(async ({data})=>discoverTripPlaces(data.lat,data.lng,data.kind,data.radiusKm));
 
 export const upcomingEvents = createServerFn({method:"POST"})
