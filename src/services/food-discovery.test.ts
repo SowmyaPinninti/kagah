@@ -138,10 +138,57 @@ describe("Food discovery and recommendation actions",()=>{
     let calls=0;
     globalThis.fetch=async()=>{calls++;return json({query:{pages:[{coordinates:[{lat:0,lon:0}],pageimage:"wrong.jpg"}]}});};
     assert.equal(await findPlacePhoto({title:"Another castle",lat:52.71,lng:-2.75}),null);
-    assert.equal(calls,1);
+    assert.equal(calls,3);
+    await findPlacePhoto({title:"Another castle",lat:52.71,lng:-2.75});
+    assert.equal(calls,3, "negative cache avoids repeatedly asking providers");
     globalThis.fetch=async url=>String(url).includes("en.wikipedia.org") ?
       json({query:{pages:[{coordinates:[{lat:52.71,lon:-2.75}],pageimage:"right.jpg"}]}}) :
       json({query:{pages:[{imageinfo:[{thumburl:"https://upload.wikimedia.org/right.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:right.jpg",extmetadata:{Artist:{value:"Photographer"},LicenseShortName:{value:"CC BY-SA 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-sa/4.0/"}}}]}]}});
     assert.equal((await findPlacePhoto({title:"Right castle",lat:52.71,lng:-2.75}))?.author,"Photographer");
+  });
+  it("uses a verified building alias and accepts the current Wikimedia thumbnail hostname",async()=>{
+    const info={thumburl:"https://thumb.wikimedia.org/stockport.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:Stockport.jpg",mime:"image/jpeg",extmetadata:{Artist:{value:"Smith &amp; Brown"},LicenseShortName:{value:"CC BY 2.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by/2.0"},DateTimeOriginal:{value:"2014-11-16"}}};
+    const requested:string[]=[];
+    globalThis.fetch=async url=>{
+      const q=new URL(String(url));requested.push(q.searchParams.get("titles")??"search");
+      if(q.hostname==="commons.wikimedia.org") return json({query:{pages:[{imageinfo:[info]}]}});
+      return json({query:{pages:q.searchParams.get("titles")==="Stockport Pyramid"?[{title:"Stockport Pyramid",pageimage:"Stockport.jpg",coordinates:[{lat:53.408,lon:-2.1754}]}]:[]}});
+    };
+    const photo=await findPlacePhoto({title:"Royal Nawaab Pyramid",lat:53.40806,lng:-2.17543});
+    assert.equal(photo?.url,info.thumburl);
+    assert.equal(photo?.author,"Smith & Brown");
+    assert.match(photo?.caption??"",/archival exterior.*2014/);
+    assert.match(photo?.verificationUrl??"",/royalnawaab/);
+    assert.deepEqual(requested,["Royal Nawaab Pyramid","Stockport Pyramid","File:Stockport.jpg"]);
+    requested.length=0;
+    assert.equal(await findPlacePhoto({title:"Royal Nawaab Pyramid",lat:51.5,lng:-0.1}),null);
+    assert.ok(!requested.includes("Stockport Pyramid"));
+  });
+  it("finds a geotagged and licensed Commons photograph without an article",async()=>{
+    const img={thumburl:"https://thumb.wikimedia.org/venue.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:Venue.jpg",mime:"image/jpeg",extmetadata:{Artist:{value:"Author"},LicenseShortName:{value:"CC BY-SA 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-sa/4.0/"}}};
+    globalThis.fetch=async url=>{
+      const q=new URL(String(url));
+      return json({query:{pages:q.hostname==="commons.wikimedia.org"&&q.searchParams.get("generator")==="search"?[
+        {title:"File:Different Restaurant.jpg",coordinates:[{lat:53.4,lon:-2.2}],imageinfo:[img]},
+        {title:"File:Example Cafe menu.jpg",coordinates:[{lat:53.4,lon:-2.2}],imageinfo:[img]},
+        {title:"File:Example Cafe far.jpg",coordinates:[{lat:54,lon:-2.2}],imageinfo:[img]},
+        {title:"File:Example Cafe.jpg",coordinates:[{lat:53.4,lon:-2.2}],imageinfo:[{...img,thumburl:"https://not-wikimedia.example/photo.jpg"}]},
+        {title:"File:Example Cafe exterior.jpg",coordinates:[{lat:53.4001,lon:-2.2}],imageinfo:[img]},
+      ]:[]}});
+    };
+    const p=await findPlacePhoto({title:"Example Cafe",lat:53.4,lng:-2.2});
+    assert.equal(p?.url,img.thumburl);
+    assert.match(p?.caption??"",/Location-matched/);
+    const excluded=await findPlacePhoto({title:"Example Cafe",lat:53.4,lng:-2.2,excludeUrl:img.thumburl});
+    assert.equal(excluded,null);
+  });
+  it("never uses a nearby unrelated photo or an image without location and licence",async()=>{
+    const img={thumburl:"https://thumb.wikimedia.org/unknown.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:Unknown.jpg",mime:"image/jpeg",extmetadata:{Artist:{value:"Author"},LicenseShortName:{value:"All rights reserved"},LicenseUrl:{value:"https://creativecommons.org/licenses/by/4.0/"}}};
+    globalThis.fetch=async url=>json({query:{pages:new URL(String(url)).hostname==="commons.wikimedia.org"?[
+      {title:"File:Unknown Cafe.jpg",imageinfo:[img]},
+      {title:"File:Unknown Cafe exterior.jpg",coordinates:[{lat:53.4,lon:-2.2}],imageinfo:[img]},
+      {title:"File:Other Cafe.jpg",coordinates:[{lat:53.4,lon:-2.2}],imageinfo:[{...img,extmetadata:{...img.extmetadata,LicenseShortName:{value:"CC BY 4.0"}}}]},
+    ]:[]}});
+    assert.equal(await findPlacePhoto({title:"Unknown Cafe",lat:53.4,lng:-2.2}),null);
   });
 });
