@@ -46,16 +46,16 @@ describe("Food discovery and recommendation actions",()=>{
     const calls: string[] = [];
     globalThis.fetch = async (url, init) => {
       const u = new URL(String(url)); calls.push(u.hostname);
-      if (u.hostname === "api.postcodes.io") return json({ result: {postcode:"SK4 2JU",latitude:53.416,longitude:-2.190,admin_district:"Stockport",country:"England"} });
+      if (u.hostname === "api.postcodes.io") return json({ result: {postcode:"SK4 2JU",latitude:53.408017,longitude:-2.175401,admin_district:"Stockport",country:"England"} });
       if (u.hostname === "api.ratings.food.gov.uk") {
         assert.equal(new Headers(init?.headers).get("x-api-version"), "2");
         assert.equal(u.searchParams.get("businessTypeId"), "1");
         assert.equal(u.searchParams.get("maxDistanceLimit"), "5");
         return json({ establishments: [
-          { FHRSID: 9001, BusinessName: "Fixture cafe", BusinessTypeID: 1, AddressLine1:"Fixture Street", PostCode:"SK4 2JU", geocode:{latitude:"53.418",longitude:"-2.19"} },
+          { FHRSID: 9001, BusinessName: "Fixture cafe", BusinessTypeID: 1, AddressLine1:"Fixture Street", PostCode:"SK4 2JU", geocode:{latitude:"53.410",longitude:"-2.1754"} },
           { FHRSID: 9002, BusinessName: "Far away", BusinessTypeID: 1, PostCode:"SK4 2JU", geocode:{latitude:"55",longitude:"-2"} },
           { FHRSID: 9003, BusinessName: "Unknown location", BusinessTypeID: 1, PostCode:"SK4 2JU", geocode:{latitude:"",longitude:""} },
-          { FHRSID: 9004, BusinessName: "Supermarket", BusinessTypeID: 7840, PostCode:"SK4 2JU", geocode:{latitude:"53.418",longitude:"-2.19"} },
+          { FHRSID: 9004, BusinessName: "Supermarket", BusinessTypeID: 7840, PostCode:"SK4 2JU", geocode:{latitude:"53.410",longitude:"-2.1754"} },
         ] });
       }
       return json({}, 504);
