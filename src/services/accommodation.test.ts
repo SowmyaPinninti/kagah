@@ -36,9 +36,11 @@ describe("Accommodation discovery",()=>{
     const result=await discoverTripPlaces(53.408,-2.175,"stays",5);
     expect(result.provider).toBe("fsa");
     expect(result.liveAvailable).toBe(true);
-    expect(result.data.map(p=>p.name)).toEqual(["Registered guest stay"]);
-    expect(result.data[0]?.stayCategories).toEqual([]);
-    expect(result.data[0]?.sourceUrl).toBe("https://ratings.food.gov.uk/business/1001");
+    expect(result.data.map(p=>p.name)).toContain("Registered guest stay");
+    expect(result.data.map(p=>p.name)).not.toContain("Ordinary restaurant");
+    const lead=result.data.find(p=>p.name==="Registered guest stay");
+    expect(lead?.stayCategories).toEqual([]);
+    expect(lead?.sourceUrl).toBe("https://ratings.food.gov.uk/business/1001");
   });
   it("excludes ordinary restaurant responses and classifies mapped restaurant with accommodation",async()=>{
     vi.stubGlobal("fetch",vi.fn(async(url:string)=>{

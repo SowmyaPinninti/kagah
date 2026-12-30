@@ -1,6 +1,7 @@
+import { stayReferences } from "./accommodation-reference";
 import { distanceKm, referenceAttractions } from "./attraction-reference";
 
-export interface PlacePhoto { url: string; source: string; author: string; license: string; licenseUrl: string; caption?: string; verificationUrl?: string }
+export interface PlacePhoto { url: string; source: string; author: string; license: string; licenseUrl: string; caption?: string; verificationUrl?: string; fallbackUrl?:string }
 const commons = "https://commons.wikimedia.org";
 export function commonsPhoto(file: string, author: string, license: string, licenseUrl: string): PlacePhoto {
   const encoded = encodeURIComponent(file.replace(/ /g, "_"));
@@ -29,7 +30,13 @@ const dishes: Record<string, PlacePhoto> = {
   "Sushi": commonsPhoto("Sushi.JPG", "FlipTable", "CC BY-SA 3.0", sa("3.0")),
 };
 export function dishPhoto(title: string) { return Object.prototype.hasOwnProperty.call(dishes,title) ? dishes[title] : undefined; }
-export function referencePhoto(id: string) { return Object.prototype.hasOwnProperty.call(reference, id) ? reference[id] : undefined; }
+// Fixed photo metadata was checked against the respective Commons file pages.
+const stayPhotos = Object.fromEntries(stayReferences.filter(r=>r.photo).map(r=>{
+  const p=r.photo!;
+  const original=commonsPhoto(p.file,p.author,"CC BY-SA "+p.licenseVersion,sa(p.licenseVersion));
+  return [r.id,{...original,url:"/accommodation/"+r.id+".jpg",fallbackUrl:p.thumb,caption:"Property exterior / archival photograph ("+p.year+", resized for web)",verificationUrl:r.url}];
+}));
+export function referencePhoto(id: string) { return Object.prototype.hasOwnProperty.call(reference, id) ? reference[id] : Object.prototype.hasOwnProperty.call(stayPhotos,id)?stayPhotos[id]:undefined; }
 
 export function nearbyReferencePhoto(name: string, lat?: number, lng?: number) {
   if (lat === undefined || lng === undefined) return undefined;

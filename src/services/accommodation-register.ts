@@ -19,6 +19,6 @@ export async function discoverRegisteredStays(lat:number,lng:number,radiusKm:num
       const address=[e.AddressLine1,e.AddressLine2,e.AddressLine3,e.AddressLine4,e.PostCode].filter(s=>typeof s==="string"&&s.trim()).join(", ");
       places.push({id:"fsa-stay-"+e.FHRSID,name:e.BusinessName.trim(),kind:"Registered hotel / B&B / guest house",lat:pLat,lng:pLng,distance,sourceUrl:"https://ratings.food.gov.uk/business/"+e.FHRSID,provider:"fsa",address,stayCategories:[],amenities:[]});
     }
-    return [...new Map(places.map(p=>[p.id,p])).values()].sort((a,b)=>a.distance-b.distance).slice(0,24);
+    return [...new Map(places.map(p=>[p.id,p])).values()].sort((a,b)=>a.distance-b.distance).slice(0,100);
   }catch{return null;}
 }

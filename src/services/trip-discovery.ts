@@ -1,14 +1,15 @@
 import { classifyStay, stayTourismTypes, STAY_RADII_KM, type StayCategory } from "./accommodation";
+import { mergeAccommodation } from "./accommodation-reference";
 import { discoverRegisteredStays } from "./accommodation-register";
 import { distanceKm } from "./attraction-reference";
 export type DiscoveryKind = "stays" | "shopping" | "events";
-export interface DiscoveryPlace { id: string; name: string; kind: string; lat: number; lng: number; distance: number; sourceUrl: string; openingHours?: string; provider?:"osm"|"fsa"; address?:string; stayCategories?:StayCategory[]; amenities?:string[] }
+export interface DiscoveryPlace { id: string; name: string; kind: string; lat: number; lng: number; distance: number; sourceUrl: string; openingHours?: string; provider?:"osm"|"fsa"|"reference"; detailsUrl?:string; referenceId?:string; approximateLocation?:boolean; address?:string; stayCategories?:StayCategory[]; amenities?:string[] }
 const selectors: Record<DiscoveryKind,string[]> = {
   stays: ['["tourism"~"^('+stayTourismTypes.join("|")+')$"]'],
   shopping: ['["shop"~"^(mall|department_store|clothes|gift|souvenir|books|supermarket|convenience|marketplace)$"]', '["amenity"="marketplace"]'],
   events: ['["leisure"~"^(stadium|sports_centre)$"]', '["amenity"~"^(theatre|arts_centre|music_venue|cinema)$"]']
 };
-type Result = {liveAvailable:boolean;data:DiscoveryPlace[];cached?:boolean; provider?: "osm" | "fsa"};
+type Result = {liveAvailable:boolean;data:DiscoveryPlace[];cached?:boolean; provider?: "osm" | "fsa" | "mixed"};
 const cache = new Map<string,{at:number;result:Result}>();
 const pending = new Map<string,Promise<Result>>();
 async function search(lat:number,lng:number,kind:DiscoveryKind,radiusKm:number):Promise<Result> {
@@ -32,7 +33,7 @@ async function search(lat:number,lng:number,kind:DiscoveryKind,radiusKm:number):
         places.push({id:"osm-"+el.type+"-"+el.id,name:t["name"],kind:(t["tourism"]??t["shop"]??t["sport"]??t["leisure"]??t["amenity"]??kind).replace(/_/g," "),lat:p.lat,lng:p.lon,distance,...(stay?{stayCategories:stay.categories,amenities:stay.amenities,address:[t["addr:housenumber"],t["addr:street"],t["addr:city"],t["addr:postcode"]].filter(Boolean).join(" "),provider:"osm" as const}:{}),...(t["opening_hours"] ? {openingHours:t["opening_hours"]} : {}),sourceUrl:"https://www.openstreetmap.org/"+el.type+"/"+el.id});
       }
       if (!places.length) {validEmpty=true;continue;}
-      return {liveAvailable:true, data:[...new Map(places.map(p=>[p.id,p])).values()].sort((a,b)=>a.distance-b.distance).slice(0,24)};
+      return {liveAvailable:true, data:[...new Map(places.map(p=>[p.id,p])).values()].sort((a,b)=>a.distance-b.distance).slice(0,kind==="stays"?100:24)};
     } catch { /* try alternate endpoint */ }
   }
   return {liveAvailable:validEmpty,data:[]};
@@ -48,9 +49,8 @@ export async function discoverTripPlaces(lat:number,lng:number,kind:DiscoveryKin
     if(kind!=="stays")return search(lat,lng,kind,radiusKm);
     // Independent register runs alongside map search; the map may offer richer classifications.
     const [mapped,registered]=await Promise.all([search(lat,lng,kind,radiusKm),discoverRegisteredStays(lat,lng,radiusKm)]);
-    if(mapped.data.length)return {...mapped,provider:"osm"};
-    if(registered?.length)return {liveAvailable:true,data:registered,provider:"fsa"};
-    return {liveAvailable:mapped.liveAvailable||registered!==null,data:[]};
+    const data=mergeAccommodation(mapped.data,registered??[],lat,lng,radiusKm);
+    return {liveAvailable:mapped.liveAvailable||registered!==null,data,...(mapped.data.length&&registered?.length?{provider:"mixed" as const}:mapped.data.length?{provider:"osm" as const}:registered?.length?{provider:"fsa" as const}:{})};
   })();pending.set(key,task);
   try {
     const result=await task;

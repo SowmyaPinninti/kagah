@@ -42,6 +42,7 @@ function PhotoSlot({ id, name, lat, lng, dishWiki, mapsUrl, hideMapFallback = fa
   const unavailable = status === "empty";
   const retry = () => { setStatus("waiting"); setAttempt(n=>n+1); };
   const imageError = () => {
+    if(photo?.fallbackUrl&&photo.url!==photo.fallbackUrl){setPhoto({...photo,url:photo.fallbackUrl});return;}
     failedUrl.current = photo?.url;
     setPhoto(null);
     if (canLookup && !automaticRetry.current) { automaticRetry.current = true; retry(); }
