@@ -54,3 +54,16 @@ it("times out a stalled photo request, ignores late responses, and allows retry"
     expect(screen.getByText("Verified photo unavailable")).toBeInTheDocument();
   } finally {vi.useRealTimers();}
 });
+
+it("tries the same licensed property file via Commons before automatic search retry",async()=>{
+  mockLoad.mockReset().mockResolvedValue(null);
+  render(<PlacePhoto id="stay-ref-stockport-ihg" name="Holiday Inn Express Stockport" lat={53.4064262} lng={-2.1620702} mapsUrl="https://maps.google.com"/>);
+  const img=screen.getByRole("img");
+  expect(img.getAttribute("src")).toBe("/accommodation/stay-ref-stockport-ihg.jpg");
+  fireEvent.error(img);
+  expect(screen.getByRole("img").getAttribute("src")).toContain("thumb.wikimedia.org");
+  expect(mockLoad).not.toHaveBeenCalled();
+  fireEvent.error(screen.getByRole("img"));
+  await screen.findByText("Verified photo unavailable");
+  expect(mockLoad).toHaveBeenCalledTimes(1);
+});

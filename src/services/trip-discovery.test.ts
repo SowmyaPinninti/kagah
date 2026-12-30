@@ -19,7 +19,7 @@ it("tries alternate provider after empty response, includes marketplace, dedupli
 });
 it("distinguishes an outage from valid empty results",async()=>{
   vi.stubGlobal("fetch",vi.fn(async()=>new Response("",{status:503})));
-  expect(await discoverTripPlaces(53.5,-2.3,"stays")).toEqual({liveAvailable:false,data:[]});
+  expect(await discoverTripPlaces(52.5,-2.3,"stays")).toEqual({liveAvailable:false,data:[]});
   vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({elements:[]}))));
-  expect(await discoverTripPlaces(53.5,-2.3,"stays")).toEqual({liveAvailable:true,data:[]});
+  expect(await discoverTripPlaces(52.5,-2.3,"stays")).toEqual({liveAvailable:true,data:[]});
 });
