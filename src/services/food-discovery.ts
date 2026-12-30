@@ -1,5 +1,5 @@
 import { distanceKm } from "./attraction-reference";
-import { foodReferences } from "./food-reference";
+import { foodReferences, verifiedCuisine } from "./food-reference";
 import { matchesFood, type FoodCategory, type FoodPlace, type FoodResults } from "./food-types";
 import { discoverRegisteredFood } from "./food-fsa";
 
@@ -42,7 +42,8 @@ async function request(url: string, lat: number, lng: number, category: FoodCate
       const place: FoodPlace = { id: "osm-food-" + el.type + "-" + el.id, name: t["name"], category: kind, cuisine: t["cuisine"]?.replace(/[_;]/g, " ") || (kind === "unclassified" || kind === "world" ? "Cuisine not listed" : kind),
         address: [t["addr:housenumber"],t["addr:street"],t["addr:city"] || t["addr:town"],t["addr:postcode"]].filter(Boolean).join(" "),
         ...(t["opening_hours"] ? {openingHours:t["opening_hours"]} : {}), lat: p.lat, lng: p.lon, source: "live", provider: "osm", sourceUrl: "https://www.openstreetmap.org/" + el.type + "/" + el.id };
-      return matchesFood(place, category) ? [place] : [];
+      const verified = verifiedCuisine(place);
+      return matchesFood(verified, category) ? [verified] : [];
     });
     return [...new Map(data.map(p=>[p.id,p])).values()].sort((a,b)=>distanceKm(lat,lng,a.lat!,a.lng!)-distanceKm(lat,lng,b.lat!,b.lng!)).slice(0,60);
   } catch (error) { console.warn("Food map provider request failed", error instanceof Error ? error.name : "UnknownError"); return null; }
@@ -65,16 +66,21 @@ async function searchFood(lat: number, lng: number, category: FoodCategory, radi
       category === "all" ? discoverRegisteredFood(lat, lng, radiusMiles) : Promise.resolve(null),
     ]);
     if (alternate?.length) { live = alternate; provider = "osm"; }
-    else if (registered?.length) { live = registered; provider = "fsa"; limited = true; }
+    else if (registered?.length) { live = registered.map(verifiedCuisine); provider = "fsa"; limited = true; }
     else {
       limited = live === null || alternate === null || (category === "all" && registered === null);
       if (live !== null || alternate !== null) { live = []; provider = "osm"; }
       else if (registered !== null) { live = []; provider = "fsa"; limited = true; }
     }
   }
-  const names = new Set((live ?? []).map(p => normalize(p.name)));
+  // Reuse recent positively classified OSM results from a broader search.
+  // Do not claim cached data is current or infer cuisine from the FSA business name.
+  const broader = cache.get(`${lat.toFixed(4)},${lng.toFixed(4)}:all:${radiusMiles}`);
+  const recovered = category !== "all" && !live?.length && broader && Date.now() - broader.at < 180000
+    ? broader.result.data.filter(p => p.source === "live" && p.provider === "osm" && matchesFood(p, category)).map(p => ({...p, source: "reference" as const})) : [];
+  const names = new Set([...(live ?? []), ...recovered].map(p => normalize(p.name)));
   // Known-distance live listings first; reference venues are city-level examples.
-  return { data: [...(live ?? []), ...ref.filter(p => !names.has(normalize(p.name)))], liveAvailable: live !== null, provider, limited, radiusMiles };
+  return { data: [...(live ?? []), ...recovered, ...ref.filter(p => !names.has(normalize(p.name)))], liveAvailable: live !== null && recovered.length === 0, provider: recovered.length ? "none" : provider, limited: limited || recovered.length > 0, ...(recovered.length ? {cached:true} : {}), radiusMiles };
 }
 
 export async function discoverFood(lat: number, lng: number, category: FoodCategory, radiusMiles = 5): Promise<FoodResults> {

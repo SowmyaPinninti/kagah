@@ -15,7 +15,7 @@ export async function runAgent(message:string):Promise<AgentReply>{
     const place=loc.data;
     cards.push({type:"location",source:loc.source,location:place});
     const sections:[RegExp,"food"|"stays"|"shopping"|"events"][]=[[/eat|food|restaurant|dinner|lunch|pub|dessert|waffle|gelato/,"food"],[/hotel|hostel|stay|accommodation/,"stays"],[/shop|market|souvenir/,"shopping"],[/concert|sport|match|comedy|ticket|stadium|event/,"events"]];
-    for(const [pattern,section] of sections)if(pattern.test(m))cards.push({type:"discovery",section,source:"reference",destination:place.label});
+    for(const [pattern,section] of sections)if(pattern.test(m))cards.push({type:"discovery",section,source:"reference",destination:place.label,query:place.query,...(section==="food" && /\b(indian|pakistani|nepalese|bangladeshi|south asian|sri lankan)\b/i.test(message)?{foodCategory:"indian" as const}:{})});
     let unavailable=false;
     if(/things|attraction|see|museum|castle|walk|hike|visit/.test(m)||CATS.some(c=>m.includes(c))){
       try{const result=await findNearbyAttractions(place.lat,place.lng,CATS.filter(c=>m.includes(c)));cards.push({type:"attractions",source:result.source,items:result.data.slice(0,6)});}catch{unavailable=true;}

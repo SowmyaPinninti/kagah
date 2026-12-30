@@ -2,6 +2,15 @@ import { distanceKm } from "./attraction-reference";
 import { matchesFood, type FoodCategory, type FoodPlace } from "./food-types";
 
 type City = { lat: number; lng: number; places: FoodPlace[] };
+// Official venue source confirms cuisine; coordinates identify the specific Pyramid building.
+const verifiedVenues: FoodPlace[] = [
+  { id: "food-royal-nawaab-pyramid", name: "Royal Nawaab Pyramid", address: "The Pyramid Building, Kings Valley, Stockport, UK", cuisine: "Indian & Pakistani", category: "indian", source: "reference", lat: 53.40806, lng: -2.17543, sourceUrl: "https://royalnawaab.com/pyramid/", menuUrl: "https://royalnawaab.com/pyramid/" },
+];
+export function verifiedCuisine(place: FoodPlace): FoodPlace {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const match = verifiedVenues.find(v => norm(v.name) === norm(place.name) && place.lat !== undefined && place.lng !== undefined && distanceKm(place.lat, place.lng, v.lat!, v.lng!) <= 0.15);
+  return match ? {...place, category: match.category, cuisine: match.cuisine, cuisineSourceUrl: match.sourceUrl} : place;
+}
 const cities: City[] = [
   { lat: 52.708, lng: -2.754, places: [
     { id: "food-masala", name: "The Masala", address: "36 St Julian’s Friars, Shrewsbury SY1 1XL, UK", cuisine: "Indian & Bangladeshi", category: "indian", source: "reference",
@@ -40,5 +49,5 @@ const cities: City[] = [
 ];
 /** Reference venues are city-level examples, not a measured distance from a postcode. */
 export function foodReferences(lat: number, lng: number, category: FoodCategory, radiusKm = 5) {
-  return cities.filter(city => distanceKm(lat, lng, city.lat, city.lng) <= Math.min(radiusKm, 5)).flatMap(city => city.places).filter(place => matchesFood(place, category)).sort((a,b)=>(b.review?.stars ?? 0)-(a.review?.stars ?? 0) || (b.review?.count ?? 0)-(a.review?.count ?? 0));
+  return [...verifiedVenues.filter(v => distanceKm(lat, lng, v.lat!, v.lng!) <= radiusKm), ...cities.filter(city => distanceKm(lat, lng, city.lat, city.lng) <= Math.min(radiusKm, 5)).flatMap(city => city.places)].filter(place => matchesFood(place, category)).sort((a,b)=>(b.review?.stars ?? 0)-(a.review?.stars ?? 0) || (b.review?.count ?? 0)-(a.review?.count ?? 0));
 }

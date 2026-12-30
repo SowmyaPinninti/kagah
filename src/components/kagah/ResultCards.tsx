@@ -31,7 +31,7 @@ export function ResultCard({ card }: { card: AgentCard }) {
       {card.type === "attractions" && <ul className="space-y-1 text-sm">{card.items.map((a) => <li key={a.id} className="flex justify-between"><span>{a.name} <span className="text-muted-foreground">· {a.city}</span></span><span>{a.priceGBP === undefined ? "Price unavailable" : a.priceGBP === 0 ? "Free" : gbp(a.priceGBP)}</span></li>)}{!card.items.length && <li className="text-muted-foreground">Nothing matched.</li>}</ul>}
       {card.type === "restaurants" && <ul className="space-y-1 text-sm">{card.items.map((r) => <li key={r.id} className="flex justify-between"><span>{r.name} <span className="text-muted-foreground">· {r.cuisine}</span></span><span>~{gbp(r.avgPerPersonGBP)}pp</span></li>)}</ul>}
       {card.type === "transport" && <ul className="space-y-1 text-sm">{card.items.map((t) => <li key={t.mode} className="flex justify-between capitalize"><span>{t.mode}</span><span>{Math.floor(t.durationMin / 60)}h {t.durationMin % 60}m · ~{gbp(t.fareGBP)}</span></li>)}</ul>}
-      {card.type === "discovery" && <Link className="text-sm underline" to="/explore" search={{section:card.section,q:card.destination}}>Open {card.section === "stays" ? "accommodation" : card.section} in {card.destination}</Link>}
+      {card.type === "discovery" && <Link className="text-sm underline" to="/explore" search={{section:card.section,q:card.query ?? card.destination,foodCategory:card.foodCategory}}>Open {card.section === "stays" ? "accommodation" : card.section} in {card.destination}</Link>}
       {card.type === "budget" && <BudgetCard b={card.budget} />}
     </div>
   );

@@ -74,8 +74,8 @@ export const loadPlacePhoto = createServerFn({ method: "POST" })
   .handler(async ({ data }) => findPlacePhoto(data));
 
 export const nearbyTripPlaces = createServerFn({method:"POST"})
-  .inputValidator((i:unknown)=>z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),kind:z.enum(["stays","shopping","events"])}).parse(i))
-  .handler(async ({data})=>discoverTripPlaces(data.lat,data.lng,data.kind));
+  .inputValidator((i:unknown)=>z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),kind:z.enum(["stays","shopping","events"]),radiusKm:z.union([z.literal(2),z.literal(5),z.literal(10),z.literal(20)]).default(5)}).parse(i))
+  .handler(async ({data})=>discoverTripPlaces(data.lat,data.lng,data.kind,data.radiusKm));
 
 export const upcomingEvents = createServerFn({method:"POST"})
   .inputValidator((i:unknown)=>z.object({city:z.string().trim().min(2).max(100),keyword:z.string().trim().max(100),nearby:z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),radiusMiles:z.number().min(1).max(50)}).optional()}).parse(i))

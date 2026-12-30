@@ -27,7 +27,7 @@ function FoodCard({ place, location }: { place: FoodPlace; location: GeoLocation
   const miles = place.lat !== undefined && place.lng !== undefined ? distanceKm(location.lat, location.lng, place.lat, place.lng) / 1.609344 : null;
   return <article className="rounded-xl border border-border bg-card p-4 shadow-card">
     <PlacePhoto id={place.id} name={place.name} lat={place.lat} lng={place.lng} dishWiki={place.dishWiki} mapsUrl={map} />
-    <div className="flex flex-wrap items-center gap-2"><SourceBadge source={place.source} />{place.provider === "fsa" && <span className="text-xs text-muted-foreground">FSA register</span>}<span className="text-xs text-accent">{place.cuisine}</span></div>
+    <div className="flex flex-wrap items-center gap-2"><SourceBadge source={place.source} />{place.provider === "fsa" && <span className="text-xs text-muted-foreground">FSA register</span>}<span className="text-xs text-accent">{place.cuisine}</span>{place.cuisineSourceUrl && <a className="text-xs underline" href={place.cuisineSourceUrl} target="_blank" rel="noreferrer">Cuisine source</a>}</div>
     <h3 className="mt-2 text-xl font-bold">{place.name}</h3>
     <p className="mt-1 text-xs text-muted-foreground">{place.address || "Near " + location.label}</p>
     {miles !== null ? <p className="mt-2 text-sm font-medium">{miles < 0.1 ? "Less than 0.1" : miles.toFixed(1)} miles away · straight-line</p> : <p className="mt-2 text-xs text-muted-foreground">City reference · distance not verified</p>}
@@ -42,10 +42,10 @@ function FoodCard({ place, location }: { place: FoodPlace; location: GeoLocation
     <a href={place.menuUrl || place.sourceUrl} className="mt-3 inline-block text-sm text-accent underline" target="_blank" rel="noreferrer">{place.source === "reference" ? "Menu / venue source" : place.provider === "fsa" ? "Food Standards Agency listing" : "OpenStreetMap listing"}</a>
   </article>;
 }
-export function FoodDiscovery({ initialQuery, initialLocation }: { initialQuery?: string | undefined; initialLocation?: GeoLocation | undefined }) {
+export function FoodDiscovery({ initialQuery, initialLocation, initialCategory = "all" }: { initialQuery?: string | undefined; initialLocation?: GeoLocation | undefined; initialCategory?: FoodCategory | undefined }) {
   const [query, setQuery] = useState(initialQuery ?? initialLocation?.query ?? "");
   const [location, setLocation] = useState<GeoLocation | null>(initialLocation ?? null);
-  const [category, setCategory] = useState<FoodCategory>("all");
+  const [category, setCategory] = useState<FoodCategory>(initialCategory);
   const [items,setItems] = useState<FoodPlace[]>([]);
   const [busy,setBusy] = useState(false);
   const [result, setResult] = useState<FoodResults | null>(null);
@@ -75,7 +75,7 @@ export function FoodDiscovery({ initialQuery, initialLocation }: { initialQuery?
     finally { if(id === request.current) setBusy(false); }
   };
   useEffect(() => {
-    if (initialLocation) { setBusy(true); void load(initialLocation,"all",++request.current); }
+    if (initialLocation) { setBusy(true); void load(initialLocation,initialCategory,++request.current); }
     else if(initialQuery && initialQuery.trim().length>=2) { void search(); }
     return ()=>{request.current++;};
     // Load the location handed over when switching from attractions.
@@ -112,9 +112,9 @@ export function FoodDiscovery({ initialQuery, initialLocation }: { initialQuery?
         <div className="mt-2 flex flex-wrap gap-2">{regionalDishes(location).map(dish=><a key={dish} className="rounded-full border border-border px-3 py-2 text-sm hover:text-accent" href={mapsSearch(dish+", "+location.label)} target="_blank" rel="noreferrer">{dish} ↗</a>)}</div>
         <p className="mt-2 text-xs text-muted-foreground">Regional food ideas, not a claim that every restaurant serves these dishes.</p>
       </div>
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">{busy?"Searching nearby venues…":`${items.length} places returned · ${result?.provider === "fsa" ? "Food Standards Agency register" : result?.provider === "osm" ? "OpenStreetMap" : "Reference listings (where available)"}`}</p>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3"><p role="status" className="text-sm text-muted-foreground">{busy?"Searching nearby venues…":`${items.length} places returned · ${result?.cached ? "Recent cached map matches and references" : result?.provider === "fsa" ? "Food Standards Agency register" : result?.provider === "osm" ? "OpenStreetMap" : "Reference listings (where available)"}`}</p>
         <Button asChild variant="outline"><a href={mapsSearch(active.query+" near "+(location.query || (location.label === "Near your location" ? `${location.lat},${location.lng}` : location.label)))} target="_blank" rel="noreferrer">Browse Google Maps reviews ↗</a></Button></div>
-      {!busy && result?.provider === "fsa" && <p className="mt-2 text-sm text-muted-foreground">Map listings were unavailable or empty. Showing nearby registered restaurants, cafés and canteens, where available. Cuisine, public access and opening hours are not verified by this register.</p>}
+      {!busy && result?.provider === "fsa" && <p className="mt-2 text-sm text-muted-foreground">Map listings were unavailable or empty. Showing nearby registered restaurants, cafés and canteens, where available. Cuisine, public access and opening hours are not verified by this register; separately verified cuisine is source-linked.</p>}
       {!busy && result?.liveAvailable === false && <p role="alert" className="mt-2 text-sm text-muted-foreground">Live food listings are temporarily unavailable. Any reference venues shown are not a complete search.</p>}
       {!busy && result?.limited && result.liveAvailable && result.provider !== "fsa" && <p className="mt-2 text-sm text-muted-foreground">Search coverage was incomplete because a provider failed.</p>}
       {!busy && !items.length && <p className="mt-3 text-sm text-muted-foreground">{result?.liveAvailable && !result.limited ? "No matching venues were returned within the selected radius." : "No venues could be retrieved; this does not mean there are no restaurants nearby."} {category !== "all" ? "Try All food for a broader search." : ""}</p>}

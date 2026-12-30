@@ -6,12 +6,12 @@ Status: **To do** → **In progress** → **Implemented / QA pending** → **Ver
 ## Phase 1 — Stabilisation
 | ID | Priority | Item | Status | Acceptance criteria |
 | --- | --- | --- | --- | --- |
-| KG-01 | P0 | Cuisine-filter reliability | In progress | Stockport Indian filter retains verified matches during map outage; unknown cuisine never guessed; clear partial/outage labels; regression tests. |
-| KG-02 | P0 | Assistant postcode handoff | In progress | Original postcode survives assistant → Explore; Indian food request retains cuisine where supported; regression test. |
-| KG-03 | P1 | Accommodation and shopping retrieval | To do | Verified source results or honest degraded state; retry, radius and marketplace coverage; no invented venues. |
-| KG-04 | P1 | TypeScript diagnostics | To do | `tsc --noEmit` passes; tests and build pass. |
-| KG-05 | P1 | Image reliability | To do | Visible cards settle to photo or unavailable with retry; lazy offscreen cards not labelled as actively loading. Only licensed verified images. |
-| KG-06 | P1 | Date and guest validation | To do | Reversed/impossible dates or invalid guest counts block provider link; valid date/range passes. |
+| KG-01 | P0 | Cuisine-filter reliability | Verified (development) | Stockport Indian filter retains verified matches during map outage; unknown cuisine never guessed; clear partial/outage labels; regression tests. |
+| KG-02 | P0 | Assistant postcode handoff | Verified (development) | Original postcode survives assistant → Explore; Indian food request retains cuisine where supported; regression test. |
+| KG-03 | P1 | Accommodation and shopping retrieval | Implemented / live QA pending | Verified source results or honest degraded state; retry, radius and marketplace coverage; no invented venues. |
+| KG-04 | P1 | TypeScript diagnostics | Verified (development) | `tsc --noEmit` passes; tests and build pass. |
+| KG-05 | P1 | Image reliability | Implemented / QA pending | Visible cards settle to photo or unavailable with retry; lazy offscreen cards not labelled as actively loading. Only licensed verified images. |
+| KG-06 | P1 | Date and guest validation | Implemented / browser QA pending | Reversed/impossible dates or invalid guest counts block provider link; valid date/range passes. |
 
 ## Subsequent phases
 | ID | Priority | Item | Status |
@@ -28,3 +28,5 @@ Status: **To do** → **In progress** → **Implemented / QA pending** → **Ver
 
 ## Change log
 - 30 Dec 2026: audit backlog created; Phase 1 started. Development branch only; no paid API or unrelated photos.
+
+- Phase 1 implementation: 57 passing automated tests (10 suites), clean TypeScript check, successful production build. Browser: assistant → Explore preserves SK4 2JU and Indian filter; Royal Nawaab Pyramid appears. Official venue cuisine source and geographically matched reference fallback; cache reuses recent verified OSM cuisine tags. Provider-specific listings still depend on availability. KG-03 adds radius, retry after empty, marketplace coverage, deduplication and cache; cold-cache failures remain possible. KG-05 distinguishes delayed offscreen image retrieval from loading; full photo coverage remains unverified. KG-06 rejects invalid calendar dates, reversed dates and out-of-range guests; automated validation passed. Deployment not published/verified.

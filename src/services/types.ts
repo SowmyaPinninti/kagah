@@ -33,7 +33,7 @@ export type AgentCard =
   | { type: "restaurants"; source: DataSource; items: Restaurant[] }
   | { type: "transport"; source: DataSource; items: TransportOption[] }
   | { type: "budget"; source: DataSource; budget: BudgetBreakdown }
-  | { type: "discovery"; source: DataSource; destination: string; section: "food" | "stays" | "shopping" | "events" }
+  | { type: "discovery"; source: DataSource; destination: string; query?: string; foodCategory?: import("./food-types").FoodCategory; section: "food" | "stays" | "shopping" | "events" }
   | { type: "location"; source: DataSource; location: GeoLocation };
 
 export interface AgentReply { text: string; cards: AgentCard[]; engine: "rules-mock" | "rules-live" | "llm" }

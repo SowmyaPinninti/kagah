@@ -28,18 +28,18 @@ type OverpassElement = {
 };
 
 function isMarket(tags:Record<string,string>) {
-  if(tags.amenity==="marketplace" || tags.shop==="marketplace" || tags.building==="marketplace" || tags.shop==="supermarket" || (tags.shop==="convenience" && /\b(tesco|sainsbury|asda|aldi|lidl|morrisons|waitrose|co-op|coop|m&s|marks and spencer|iceland)\b/i.test(tags.brand??tags.name??""))) return true;
-  const name=tags.name??tags["name:en"]??"";
-  return /\b(market hall|covered market|indoor market|retail market|farmers.? market|street market|market place|marketplace|public market)\b/i.test(name) && !/\b(old|former|supermarket|car park|cinema|theatre)\b/i.test(name) && !["supermarket","convenience"].includes(tags.shop??"") && !["cinema","theatre"].includes(tags.amenity??"");
+  if(tags["amenity"]==="marketplace" || tags["shop"]==="marketplace" || tags["building"]==="marketplace" || tags["shop"]==="supermarket" || (tags["shop"]==="convenience" && /\b(tesco|sainsbury|asda|aldi|lidl|morrisons|waitrose|co-op|coop|m&s|marks and spencer|iceland)\b/i.test(tags["brand"]??tags["name"]??""))) return true;
+  const name=tags["name"]??tags["name:en"]??"";
+  return /\b(market hall|covered market|indoor market|retail market|farmers.? market|street market|market place|marketplace|public market)\b/i.test(name) && !/\b(old|former|supermarket|car park|cinema|theatre)\b/i.test(name) && !["supermarket","convenience"].includes(tags["shop"]??"") && !["cinema","theatre"].includes(tags["amenity"]??"");
 }
 function categoryFor(tags: Record<string, string>): AttractionCategory {
-  if (["nightclub", "pub", "bar"].includes(tags.amenity ?? "") || tags.leisure === "dance" || tags.club === "music" || (tags.amenity === "restaurant" && (tags.bar === "yes" || /\b(resto[- ]?bar|restaurant[- &]+bar|bar[- &]+restaurant)\b/i.test(tags.name ?? "")))) return "nightlife";
-  if (tags.tourism === "museum" || tags.tourism === "gallery" || tags.amenity === "arts_centre") return "museums";
+  if (["nightclub", "pub", "bar"].includes(tags["amenity"] ?? "") || tags["leisure"] === "dance" || tags["club"] === "music" || (tags["amenity"] === "restaurant" && (tags["bar"] === "yes" || /\b(resto[- ]?bar|restaurant[- &]+bar|bar[- &]+restaurant)\b/i.test(tags["name"] ?? "")))) return "nightlife";
+  if (tags["tourism"] === "museum" || tags["tourism"] === "gallery" || tags["amenity"] === "arts_centre") return "museums";
   if (isMarket(tags)) return "heritage";
-  if (tags.natural === "beach" || tags.leisure === "marina") return "coast";
-  if (tags.leisure === "playground" || tags.tourism === "zoo" || tags.tourism === "theme_park" || tags.tourism === "aquarium" || tags.leisure === "water_park") return "family";
-  if (tags.amenity === "theatre" || tags.amenity === "cinema" || ["nightclub", "pub", "bar"].includes(tags.amenity ?? "")) return "nightlife";
-  if (tags.historic || tags.tourism === "attraction") return "heritage";
+  if (tags["natural"] === "beach" || tags["leisure"] === "marina") return "coast";
+  if (tags["leisure"] === "playground" || tags["tourism"] === "zoo" || tags["tourism"] === "theme_park" || tags["tourism"] === "aquarium" || tags["leisure"] === "water_park") return "family";
+  if (tags["amenity"] === "theatre" || tags["amenity"] === "cinema" || ["nightclub", "pub", "bar"].includes(tags["amenity"] ?? "")) return "nightlife";
+  if (tags["historic"] || tags["tourism"] === "attraction") return "heritage";
   return "nature";
 }
 
@@ -80,7 +80,7 @@ async function requestOverpass(lat: number, lng: number, categories: AttractionC
     const data = payload.elements.flatMap((element): Attraction[] => {
       if (!["node", "way", "relation"].includes(element.type) || !Number.isSafeInteger(element.id) || element.id <= 0) return [];
       const tags = element.tags ?? {};
-      const name = tags.name || tags["name:en"];
+      const name = tags["name"] || tags["name:en"];
       const point = element.center ?? (element.lat !== undefined && element.lon !== undefined
         ? { lat: element.lat, lon: element.lon } : undefined);
       if (!name || !point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon) ||
@@ -89,15 +89,15 @@ async function requestOverpass(lat: number, lng: number, categories: AttractionC
       const category = categoryFor(tags);
       if (exploreCategory && (exploreCategory === "markets" ? !isMarket(tags) : category !== exploreCategory || isMarket(tags))) return [];
       let website: string | undefined;
-      try { const url = new URL(tags.website || tags["contact:website"] || ""); if (url.protocol === "https:" || url.protocol === "http:") website = url.href; } catch { /* no website */ }
+      try { const url = new URL(tags["website"] || tags["contact:website"] || ""); if (url.protocol === "https:" || url.protocol === "http:") website = url.href; } catch { /* no website */ }
       if (exploreCategory !== "markets" && categories.length && !categories.includes(category)) return [];
       return [{
         id: `osm-${element.type}-${element.id}`,
-        name, category, ...(website ? {website} : {}), ...(tags.fee ? {fee:tags.fee} : {}), ...(tags.opening_hours ? {openingHours:tags.opening_hours} : {}), market: isMarket(tags),
+        name, category, ...(website ? {website} : {}), ...(tags["fee"] ? {fee:tags["fee"]} : {}), ...(tags["opening_hours"] ? {openingHours:tags["opening_hours"]} : {}), market: isMarket(tags),
         detailsUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`,
         city: tags["addr:city"] || tags["addr:town"] || "Near your search",
         lat: point.lat, lng: point.lon,
-        blurb: tags.description || (tags.shop === "supermarket" || tags.shop === "convenience" ? "Retail supermarket / grocery store" : undefined) || (category === "nightlife" ? (tags.amenity || tags.leisure || tags.club || "Nightlife venue").replaceAll("_"," ") : undefined) || tags.tourism || tags.historic || tags.leisure || "Place listed in OpenStreetMap.",
+        blurb: tags["description"] || (tags["shop"] === "supermarket" || tags["shop"] === "convenience" ? "Retail supermarket / grocery store" : undefined) || (category === "nightlife" ? (tags["amenity"] || tags["leisure"] || tags["club"] || "Nightlife venue").replaceAll("_"," ") : undefined) || tags["tourism"] || tags["historic"] || tags["leisure"] || "Place listed in OpenStreetMap.",
       }];
     });
     const unique = [...new Map(data.map(item => [item.id, item])).values()];
@@ -116,6 +116,7 @@ function wikiCategory(title: string): AttractionCategory | undefined {
   if (/\b(beach|marina)\b/i.test(title)) return "coast";
   if (/\b(park|gardens?|nature reserve|woodland)\b/i.test(title)) return "nature";
   if (/\b(theatre|cinema|concert hall|nightclub|pub|public house|cocktail bar|restobar|restaurant and bar)\b/i.test(title)) return "nightlife";
+  return undefined;
 }
 
 async function requestWikipedia(lat: number, lng: number, categories: AttractionCategory[], radiusKm: number): Promise<Sourced<Attraction[]> | null> {

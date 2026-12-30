@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "vitest";
 import { discoverFood, classifyFood } from "./food-discovery";
 import { lookupLocation } from "./location";
-import { foodReferences } from "./food-reference";
+import { foodReferences, verifiedCuisine } from "./food-reference";
 import { mapsDirections, mapsSearch } from "./maps-links";
 import { findPlacePhoto, referencePhoto, dishPhoto, nearbyReferencePhoto } from "./place-photos";
 
@@ -66,7 +66,7 @@ describe("Food discovery and recommendation actions",()=>{
     assert.equal(r.provider, "fsa");
     assert.equal(r.liveAvailable, true);
     assert.equal(r.limited, true);
-    assert.deepEqual(r.data.map(p=>p.name), ["Fixture cafe"]);
+    assert.deepEqual(r.data.map(p=>p.name), ["Fixture cafe", "Royal Nawaab Pyramid"]);
     assert.equal(r.data[0]?.category, "unclassified");
     assert.equal(r.data[0]?.review, undefined);
     assert.equal(r.data[0]?.sourceUrl, "https://ratings.food.gov.uk/business/9001");
@@ -81,16 +81,16 @@ describe("Food discovery and recommendation actions",()=>{
       assert.match(u.searchParams.get("data") ?? "", /around:1609,/);
       assert.match(u.searchParams.get("data") ?? "", /cafe\|fast_food/);
       return json({elements: u.hostname === "overpass-api.de" ? [] : [
-        {type:"node",id:71,lat:53.401,lon:-2.19,tags:{name:"Fixture cafe",amenity:"cafe"}},
-        {type:"node",id:72,lat:53.42,lon:-2.19,tags:{name:"Out of radius",amenity:"restaurant"}},
+        {type:"node",id:71,lat:53.401,lon:-2.23,tags:{name:"Fixture cafe",amenity:"cafe"}},
+        {type:"node",id:72,lat:53.42,lon:-2.23,tags:{name:"Out of radius",amenity:"restaurant"}},
       ]});
     };
-    const r = await discoverFood(53.4,-2.19,"all",1);
+    const r = await discoverFood(53.4,-2.23,"all",1);
     assert.equal(r.provider,"osm");
     assert.equal(r.data.length,1);
     assert.equal(r.data[0]?.category,"unclassified");
     const before = calls;
-    await discoverFood(53.4,-2.19,"all",1);
+    await discoverFood(53.4,-2.23,"all",1);
     assert.equal(calls, before);
   });
   it("does not cache an empty search and never sends cuisine-specific searches to the register", async () => {
@@ -100,25 +100,53 @@ describe("Food discovery and recommendation actions",()=>{
       assert.notEqual(new URL(String(url)).hostname,"api.ratings.food.gov.uk");
       return json({elements:[]});
     };
-    const empty = await discoverFood(53.405,-2.19,"indian",3);
+    const empty = await discoverFood(53.405,-2.30,"indian",3);
     assert.equal(empty.data.length,0);
     assert.equal(empty.liveAvailable,true);
     const before = calls;
-    await discoverFood(53.405,-2.19,"indian",3);
+    await discoverFood(53.405,-2.30,"indian",3);
     assert.ok(calls > before);
     await assert.rejects(discoverFood(53.405,-2.19,"all",100), /radius/);
   });
   it("distinguishes provider outages from valid empty search responses", async () => {
     globalThis.fetch = async () => json({},503);
-    const failed = await discoverFood(53.41,-2.2,"all",3);
+    const failed = await discoverFood(53.41,-2.30,"all",3);
     assert.equal(failed.liveAvailable,false);
     assert.equal(failed.provider,"none");
     assert.equal(failed.data.length,0);
     globalThis.fetch = async url => new URL(String(url)).hostname === "api.ratings.food.gov.uk" ? json({establishments:[]}) : json({elements:[]});
-    const empty = await discoverFood(53.41,-2.2,"all",3);
+    const empty = await discoverFood(53.41,-2.30,"all",3);
     assert.equal(empty.liveAvailable,true);
     assert.equal(empty.limited,false);
     assert.equal(empty.data.length,0);
+  });
+  it("only enriches a register record that matches venue identity and geography",()=>{
+    const fixture={id:"fsa-test",name:"Royal Nawaab Pyramid",category:"unclassified" as const,source:"live" as const,provider:"fsa" as const,address:"Stockport",cuisine:"Unknown",sourceUrl:"https://ratings.food.gov.uk/business/1",lat:53.40806,lng:-2.17543};
+    assert.equal(verifiedCuisine(fixture).category,"indian");
+    assert.equal(verifiedCuisine(fixture).cuisineSourceUrl,"https://royalnawaab.com/pyramid/");
+    assert.equal(verifiedCuisine({...fixture,lat:51.5,lng:-0.1}).category,"unclassified");
+    assert.equal(verifiedCuisine({...fixture,name:"Unknown restaurant"}).category,"unclassified");
+  });
+  it("keeps the officially sourced Stockport restaurant in the Indian filter when both maps fail", async () => {
+    globalThis.fetch = async () => json({},503);
+    const r = await discoverFood(53.40806,-2.17543,"indian",1);
+    assert.equal(r.liveAvailable,false);
+    assert.equal(r.data[0]?.name,"Royal Nawaab Pyramid");
+    assert.equal(r.data[0]?.source,"reference");
+    assert.equal(r.data[0]?.sourceUrl,"https://royalnawaab.com/pyramid/");
+    assert.equal(foodReferences(51.5,-0.1,"indian",1).some(p=>p.name==="Royal Nawaab Pyramid"),false);
+  });
+  it("reuses recent mapped cuisine metadata without classifying unknown venues", async () => {
+    globalThis.fetch=async()=>json({elements:[
+      {type:"node",id:901,lat:53.7,lon:-2.2,tags:{name:"Tagged kitchen",cuisine:"indian"}},
+      {type:"node",id:902,lat:53.7,lon:-2.2,tags:{name:"Indian sounding name",amenity:"restaurant"}},
+    ]});
+    await discoverFood(53.7,-2.2,"all",1);
+    globalThis.fetch=async()=>json({},503);
+    const r=await discoverFood(53.7,-2.2,"indian",1);
+    assert.equal(r.cached,true);
+    assert.equal(r.liveAvailable,false);
+    assert.deepEqual(r.data.map(p=>p.name),["Tagged kitchen"]);
   });
   it("creates encoded Google Maps links and does not send a starting location",()=>{
     const d=new URL(mapsDirections("52.71,-2.75"));

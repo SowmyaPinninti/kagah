@@ -48,7 +48,7 @@ function PhotoSlot({ id, name, lat, lng, dishWiki, mapsUrl, hideMapFallback = fa
       {photo ? <img src={photo.url} alt={dishWiki ? `Illustrative photo of ${dishWiki}` : photo.caption || name} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={imageError} className="h-full w-full object-contain" /> :
         <div className="flex h-full flex-col items-center justify-center gap-2 px-3 text-center text-sm text-muted-foreground">
           <ImageIcon className="h-8 w-8" aria-hidden="true"/>
-          <span role="status">{unavailable ? "Verified photo unavailable" : "Looking for a verified photo…"}</span>
+          <span role="status">{unavailable ? "Verified photo unavailable" : status === "loading" ? "Looking for a verified photo…" : "Photo loads when visible"}</span>
           {unavailable && !hideMapFallback && <a href={mapsUrl} target="_blank" rel="noreferrer" className="underline">View place photos on Google Maps ↗</a>}
           {unavailable && canLookup && <button type="button" className="underline text-xs" onClick={retry}>Retry photo</button>}
         </div>}
