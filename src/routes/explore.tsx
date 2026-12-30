@@ -100,8 +100,8 @@ function Explore() {
 
   const tabs = <div className="mt-4 flex flex-wrap gap-2" aria-label="Explore sections">
     <Link to="/explore" search={{ section: "attractions" }} className={`rounded-full border px-4 py-2 text-sm ${!section || section === "attractions" ? "bg-primary text-primary-foreground" : "bg-card"}`}>Attractions</Link>
-    <Link to="/explore" search={{ section: "food" }} className={`rounded-full border px-4 py-2 text-sm ${section === "food" ? "bg-primary text-primary-foreground" : "bg-card"}`}>🍴 Food & desserts</Link>
-    {(["stays", "shopping", "events"] as const).map(s => <Link key={s} to="/explore" search={{ section: s, q: found?.data?.label || query || undefined }} className={`rounded-full border px-4 py-2 text-sm ${section === s ? "bg-primary text-primary-foreground" : "bg-card"}`}>{s === "stays" ? "Accommodation" : s === "shopping" ? "Shopping" : "Sports & entertainment"}</Link>)}
+    <Link to="/explore" search={{ section: "food", q: found?.data?.query || query || q || undefined }} className={`rounded-full border px-4 py-2 text-sm ${section === "food" ? "bg-primary text-primary-foreground" : "bg-card"}`}>🍴 Food & desserts</Link>
+    {(["stays", "shopping", "events"] as const).map(s => <Link key={s} to="/explore" search={{ section: s, q: found?.data?.query || query || q || undefined }} className={`rounded-full border px-4 py-2 text-sm ${section === s ? "bg-primary text-primary-foreground" : "bg-card"}`}>{s === "stays" ? "Accommodation" : s === "shopping" ? "Shopping" : "Sports & entertainment"}</Link>)}
   </div>;
   if (section === "stays" || section === "shopping" || section === "events") return <div className="mx-auto max-w-6xl px-4 py-10"><h1 className="text-4xl font-bold">Explore</h1>{tabs}<TripDiscovery key={section + (q ?? "")} kind={section} initialQuery={q ?? query} /></div>;
   if (section === "food") return <div className="mx-auto max-w-6xl px-4 py-10"><h1 className="text-4xl font-bold">Explore</h1>{tabs}<FoodDiscovery key={q ?? "food"} initialQuery={q ?? query} initialLocation={q ? undefined : found?.data ?? undefined} /></div>;

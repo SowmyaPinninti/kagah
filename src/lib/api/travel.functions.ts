@@ -63,8 +63,8 @@ export const compareTransport = createServerFn({ method: "POST" })
 
 const FoodCat = z.enum(["all", "indian", "british", "world", "dessert", "gelato", "waffles"]);
 export const nearbyFood = createServerFn({ method: "POST" })
-  .inputValidator((i: unknown) => z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), category: FoodCat }).parse(i))
-  .handler(async ({ data }) => discoverFood(data.lat, data.lng, data.category));
+  .inputValidator((i: unknown) => z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), category: FoodCat, radiusMiles: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(10), z.literal(20)]).default(5) }).parse(i))
+  .handler(async ({ data }) => discoverFood(data.lat, data.lng, data.category, data.radiusMiles));
 
 export const loadPlacePhoto = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({
@@ -79,4 +79,4 @@ export const nearbyTripPlaces = createServerFn({method:"POST"})
 
 export const upcomingEvents = createServerFn({method:"POST"})
   .inputValidator((i:unknown)=>z.object({city:z.string().trim().min(2).max(100),keyword:z.string().trim().max(100),nearby:z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180),radiusMiles:z.number().min(1).max(50)}).optional()}).parse(i))
-  .handler(async ({data})=>discoverEvents(data.city,data.keyword,(globalThis as {process?:{env?:Record<string,string|undefined>}}).process?.env?.TICKETMASTER_API_KEY,data.nearby));
+  .handler(async ({data})=>discoverEvents(data.city,data.keyword,(globalThis as {process?:{env?:Record<string,string|undefined>}}).process?.env?.["TICKETMASTER_API_KEY"],data.nearby));

@@ -39,6 +39,6 @@ const cities: City[] = [
   ] },
 ];
 /** Reference venues are city-level examples, not a measured distance from a postcode. */
-export function foodReferences(lat: number, lng: number, category: FoodCategory) {
-  return cities.filter(city => distanceKm(lat, lng, city.lat, city.lng) <= 5).flatMap(city => city.places).filter(place => matchesFood(place, category)).sort((a,b)=>(b.review?.stars ?? 0)-(a.review?.stars ?? 0) || (b.review?.count ?? 0)-(a.review?.count ?? 0));
+export function foodReferences(lat: number, lng: number, category: FoodCategory, radiusKm = 5) {
+  return cities.filter(city => distanceKm(lat, lng, city.lat, city.lng) <= Math.min(radiusKm, 5)).flatMap(city => city.places).filter(place => matchesFood(place, category)).sort((a,b)=>(b.review?.stars ?? 0)-(a.review?.stars ?? 0) || (b.review?.count ?? 0)-(a.review?.count ?? 0));
 }

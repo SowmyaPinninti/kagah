@@ -1,6 +1,7 @@
 import { distanceKm } from "./attraction-reference";
 import { foodReferences } from "./food-reference";
 import { matchesFood, type FoodCategory, type FoodPlace, type FoodResults } from "./food-types";
+import { discoverRegisteredFood } from "./food-fsa";
 
 type Element = { type: string; id: number; lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Record<string, string> };
 const endpoints = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
@@ -12,52 +13,86 @@ export function classifyFood(tags: Record<string, string>): FoodPlace["category"
   if (tags["shop"] === "confectionery" || /dessert|cake|patisserie/.test(cuisines + " " + name)) return "dessert";
   if (/indian|nepalese|bangladeshi|pakistani|sri.lankan|south.asian/.test(cuisines)) return "indian";
   if (tags["amenity"] === "pub" || /british|english|scottish|welsh|irish|fish_and_chips/.test(cuisines)) return "british";
-  return "world";
+  return cuisines ? "world" : "unclassified";
 }
 const filters: Record<FoodCategory, string[]> = {
-  all: ['["amenity"~"^(restaurant|pub|ice_cream)$"]', '["shop"~"^(ice_cream|confectionery)$"]', '["amenity"="cafe"]["cuisine"~"dessert|waffle|crepe|cake|ice_cream|gelato",i]'],
+  all: ['["amenity"~"^(restaurant|pub|cafe|fast_food|food_court|ice_cream)$"]', '["shop"~"^(ice_cream|confectionery)$"]'],
   indian: ['["amenity"~"^(restaurant|fast_food)$"]["cuisine"~"indian|nepalese|bangladeshi|pakistani|sri_lankan|south_asian",i]'],
   british: ['["amenity"="pub"]', '["amenity"~"^(restaurant|fast_food)$"]["cuisine"~"british|english|scottish|welsh|irish|fish_and_chips",i]'],
-  world: ['["amenity"="restaurant"]["cuisine"]'],
+  world: ['["amenity"~"^(restaurant|fast_food|cafe)$"]["cuisine"]'],
   dessert: ['["amenity"="ice_cream"]', '["shop"~"^(ice_cream|confectionery)$"]', '["amenity"~"^(restaurant|cafe|fast_food)$"]["cuisine"~"dessert|waffle|crepe|cake|ice_cream|gelato",i]', '["amenity"="cafe"]["name"~"dessert|waffle|gelato|ice cream",i]'],
   gelato: ['["amenity"="ice_cream"]', '["shop"="ice_cream"]', '["amenity"="cafe"]["name"~"gelato|ice cream",i]'],
   waffles: ['["amenity"~"^(restaurant|cafe|fast_food)$"]["cuisine"~"waffle|crepe",i]', '["amenity"~"^(restaurant|cafe|fast_food)$"]["name"~"waffle|crepe",i]'],
 };
-async function request(url: string, lat: number, lng: number, category: FoodCategory): Promise<FoodPlace[] | null> {
-  const d = 5 / 110.5, x = Math.min(180, d / Math.max(0.01, Math.cos(lat * Math.PI / 180)));
-  const box = [Math.max(-90, lat-d), Math.max(-180, lng-x), Math.min(90, lat+d), Math.min(180, lng+x)].map(n=>n.toFixed(5)).join(",");
-  const selectors = filters[category].map(f => "nwr" + f + '["name"];').join("");
-  const q = "[out:json][timeout:4][bbox:" + box + "];(" + selectors + ");out center qt 400;";
+async function request(url: string, lat: number, lng: number, category: FoodCategory, radiusKm: number): Promise<FoodPlace[] | null> {
+  const around = `(around:${Math.round(radiusKm * 1000)},${lat},${lng})`;
+  const selectors = filters[category].map(f => "nwr" + around + f + '["name"];').join("");
+  const q = "[out:json][timeout:8];(" + selectors + ");out center qt 1000;";
   try {
-    const response = await fetch(url + "?" + new URLSearchParams({ data: q }), { signal: AbortSignal.timeout(5000), headers: { Accept: "application/json" } });
-    if (!response.ok) return null;
+    const response = await fetch(url + "?" + new URLSearchParams({ data: q }), { signal: AbortSignal.timeout(10000), headers: { Accept: "application/json" } });
+    if (!response.ok) { console.warn("Food map provider HTTP", response.status); return null; }
     const payload = await response.json() as { elements?: Element[]; remark?: string };
-    if (payload.remark || !Array.isArray(payload.elements)) return null;
+    if (payload.remark || !Array.isArray(payload.elements)) { console.warn("Food map provider incomplete or invalid response"); return null; }
     const data = payload.elements.flatMap((el): FoodPlace[] => {
       const t = el.tags ?? {}, p = el.center ?? { lat: el.lat, lon: el.lon };
       if (!t["name"] || typeof t["name"] !== "string" || !["node","way","relation"].includes(el.type) || !Number.isSafeInteger(el.id) ||
           typeof p.lat !== "number" || typeof p.lon !== "number" || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) ||
-          Math.abs(p.lat)>90 || Math.abs(p.lon)>180 || distanceKm(lat,lng,p.lat,p.lon)>5) return [];
+          Math.abs(p.lat)>90 || Math.abs(p.lon)>180 || distanceKm(lat,lng,p.lat,p.lon)>radiusKm) return [];
       const kind = classifyFood(t);
-      const place: FoodPlace = { id: "osm-food-" + el.type + "-" + el.id, name: t["name"], category: kind, cuisine: t["cuisine"]?.replace(/[_;]/g, " ") || (kind === "world" ? "Cuisine not listed" : kind),
+      const place: FoodPlace = { id: "osm-food-" + el.type + "-" + el.id, name: t["name"], category: kind, cuisine: t["cuisine"]?.replace(/[_;]/g, " ") || (kind === "unclassified" || kind === "world" ? "Cuisine not listed" : kind),
         address: [t["addr:housenumber"],t["addr:street"],t["addr:city"] || t["addr:town"],t["addr:postcode"]].filter(Boolean).join(" "),
-        ...(t.opening_hours ? {openingHours:t.opening_hours} : {}), lat: p.lat, lng: p.lon, source: "live", sourceUrl: "https://www.openstreetmap.org/" + el.type + "/" + el.id };
+        ...(t["opening_hours"] ? {openingHours:t["opening_hours"]} : {}), lat: p.lat, lng: p.lon, source: "live", provider: "osm", sourceUrl: "https://www.openstreetmap.org/" + el.type + "/" + el.id };
       return matchesFood(place, category) ? [place] : [];
     });
-    return [...new Map(data.map(p=>[p.id,p])).values()].sort((a,b)=>distanceKm(lat,lng,a.lat!,a.lng!)-distanceKm(lat,lng,b.lat!,b.lng!)).slice(0,30);
-  } catch { return null; }
+    return [...new Map(data.map(p=>[p.id,p])).values()].sort((a,b)=>distanceKm(lat,lng,a.lat!,a.lng!)-distanceKm(lat,lng,b.lat!,b.lng!)).slice(0,60);
+  } catch (error) { console.warn("Food map provider request failed", error instanceof Error ? error.name : "UnknownError"); return null; }
 }
-const cache = new Map<string,{at:number,result:FoodResults}>();
-export async function discoverFood(lat: number, lng: number, category: FoodCategory): Promise<FoodResults> {
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat)>90 || Math.abs(lng)>180) throw new Error("Invalid coordinates");
-  const key = `${lat.toFixed(4)},${lng.toFixed(4)}:${category}`;
+const cache = new Map<string, { at: number; result: FoodResults }>();
+const pending = new Map<string, Promise<FoodResults>>();
+const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+async function searchFood(lat: number, lng: number, category: FoodCategory, radiusMiles: number): Promise<FoodResults> {
+  const radiusKm = radiusMiles * 1.609344;
+  const ref = foodReferences(lat, lng, category, radiusKm);
+  let live = await request(endpoints[0]!, lat, lng, category, radiusKm);
+  let provider: FoodResults["provider"] = live === null ? "none" : "osm";
+  let limited = false;
+  if (!live?.length) {
+    // A second map endpoint and an independent register can recover empty or failed searches.
+    // FSA does not publish cuisine tags, so do not present unverified category matches.
+    const [alternate, registered] = await Promise.all([
+      request(endpoints[1]!, lat, lng, category, radiusKm),
+      category === "all" ? discoverRegisteredFood(lat, lng, radiusMiles) : Promise.resolve(null),
+    ]);
+    if (alternate?.length) { live = alternate; provider = "osm"; }
+    else if (registered?.length) { live = registered; provider = "fsa"; limited = true; }
+    else {
+      limited = live === null || alternate === null || (category === "all" && registered === null);
+      if (live !== null || alternate !== null) { live = []; provider = "osm"; }
+      else if (registered !== null) { live = []; provider = "fsa"; limited = true; }
+    }
+  }
+  const names = new Set((live ?? []).map(p => normalize(p.name)));
+  // Known-distance live listings first; reference venues are city-level examples.
+  return { data: [...(live ?? []), ...ref.filter(p => !names.has(normalize(p.name)))], liveAvailable: live !== null, provider, limited, radiusMiles };
+}
+
+export async function discoverFood(lat: number, lng: number, category: FoodCategory, radiusMiles = 5): Promise<FoodResults> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error("Invalid coordinates");
+  if (![1, 3, 5, 10, 20].includes(radiusMiles)) throw new Error("Invalid food search radius");
+  const key = `${lat.toFixed(4)},${lng.toFixed(4)}:${category}:${radiusMiles}`;
   const previous = cache.get(key);
-  if (previous && Date.now()-previous.at < 180000) return previous.result;
-  const ref = foodReferences(lat,lng,category);
-  const live = await request(endpoints[0]!,lat,lng,category) ?? await request(endpoints[1]!,lat,lng,category);
-  const normalize = (s:string) => s.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const names = new Set(ref.map(p=>normalize(p.name)));
-  const result = { data: [...ref,...(live ?? []).filter(p=>!names.has(normalize(p.name)))], liveAvailable: live !== null };
-  if (live !== null) { if (cache.size>=100) cache.delete(cache.keys().next().value!); cache.set(key,{at:Date.now(),result}); }
-  return result;
+  if (previous && Date.now() - previous.at < 180000) return previous.result;
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const task = searchFood(lat, lng, category, radiusMiles);
+  pending.set(key, task);
+  try {
+    const result = await task;
+    if (result.data.some(p => p.source === "live")) {
+      if (cache.size >= 100) cache.delete(cache.keys().next().value!);
+      cache.set(key, { at: Date.now(), result });
+    }
+    return result;
+  } finally { pending.delete(key); }
 }
