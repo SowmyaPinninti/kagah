@@ -69,7 +69,7 @@ export const nearbyFood = createServerFn({ method: "POST" })
 export const loadPlacePhoto = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({
     title: z.string().min(1).max(250), pageId: z.number().int().positive().optional(),
-    lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional(), dish: z.boolean().default(false),
+    lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional(), dish: z.boolean().default(false), excludeUrl: z.string().url().max(2048).optional(), refresh: z.boolean().optional(),
   }).parse(i))
   .handler(async ({ data }) => findPlacePhoto(data));
 
