@@ -8,10 +8,10 @@ Status: **To do** → **In progress** → **Implemented / QA pending** → **Ver
 | --- | --- | --- | --- | --- |
 | KG-01 | P0 | Cuisine-filter reliability | Verified (development) | Stockport Indian filter retains verified matches during map outage; unknown cuisine never guessed; clear partial/outage labels; regression tests. |
 | KG-02 | P0 | Assistant postcode handoff | Verified (development) | Original postcode survives assistant → Explore; Indian food request retains cuisine where supported; regression test. |
-| KG-03 | P1 | Accommodation and shopping retrieval | Implemented / live QA pending | Verified source results or honest degraded state; retry, radius and marketplace coverage; no invented venues. |
+| KG-03 | P1 | Accommodation and shopping retrieval | Blocked (upstream; degraded-state QA passed) | Verified source results or honest degraded state; retry, radius and marketplace coverage; no invented venues. |
 | KG-04 | P1 | TypeScript diagnostics | Verified (development) | `tsc --noEmit` passes; tests and build pass. |
-| KG-05 | P1 | Image reliability | Implemented / QA pending | Visible cards settle to photo or unavailable with retry; lazy offscreen cards not labelled as actively loading. Only licensed verified images. |
-| KG-06 | P1 | Date and guest validation | Implemented / browser QA pending | Reversed/impossible dates or invalid guest counts block provider link; valid date/range passes. |
+| KG-05 | P1 | Image reliability | Verified (development) | Visible cards settle to photo or unavailable with retry; lazy offscreen cards not labelled as actively loading. Only licensed verified images. |
+| KG-06 | P1 | Date and guest validation | Verified (development) | Reversed/impossible dates or invalid guest counts block provider link; valid date/range passes. |
 
 ## Subsequent phases
 | ID | Priority | Item | Status |
@@ -30,3 +30,5 @@ Status: **To do** → **In progress** → **Implemented / QA pending** → **Ver
 - 30 Dec 2026: audit backlog created; Phase 1 started. Development branch only; no paid API or unrelated photos.
 
 - Phase 1 implementation: 57 passing automated tests (10 suites), clean TypeScript check, successful production build. Browser: assistant → Explore preserves SK4 2JU and Indian filter; Royal Nawaab Pyramid appears. Official venue cuisine source and geographically matched reference fallback; cache reuses recent verified OSM cuisine tags. Provider-specific listings still depend on availability. KG-03 adds radius, retry after empty, marketplace coverage, deduplication and cache; cold-cache failures remain possible. KG-05 distinguishes delayed offscreen image retrieval from loading; full photo coverage remains unverified. KG-06 rejects invalid calendar dates, reversed dates and out-of-range guests; automated validation passed. Deployment not published/verified.
+
+- Phase 1 QA: 61 tests passed (11 suites), TypeScript clean, production build passed. KG-05: visible-photo lookup has a 35-second UI timeout with retry, ignores late responses, lazy loading and broken-image states tested. Live Royal Nawaab archival building photo verified from Wikimedia (HTTP 200 image/jpeg, labelled archival exterior, CC BY 2.0). Full image coverage is not guaranteed. KG-06: real local browser confirmed invalid guest count and reversed dates block the booking link, while valid dates produce correct provider parameters; no page errors. KG-03: live York accommodation and Stockport shopping searches both returned HTTP 503 from primary Overpass and 429 from alternate, zero results. Component tests verify source links, radius changes and truthful outage state. Keep live listing validation blocked until providers respond or a compliant independent source is integrated. No paid APIs; no public deployment verified.

@@ -22,18 +22,22 @@ function PhotoSlot({ id, name, lat, lng, dishWiki, mapsUrl, hideMapFallback = fa
   useEffect(() => {
     if ((fixed && attempt === 0) || !canLookup) return;
     let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const cleanUp = () => { cancelled = true; clearTimeout(timeout); };
     const fetchPhoto = () => {
       setStatus("loading");
+      // A stalled server request must not leave a visible card loading indefinitely.
+      timeout = setTimeout(() => { cancelled = true; setPhoto(null); setStatus("empty"); }, 35000);
       const pageId = !dishWiki && /^wiki-\d+$/.test(id) ? Number(id.slice(5)) : undefined;
       void loadPlacePhoto({ data: { title: dishWiki || name, pageId, lat, lng, dish: !!dishWiki, excludeUrl:failedUrl.current, refresh:attempt>0 } })
-        .then(p => { if (!cancelled) { setPhoto(p); setStatus(p ? "ready" : "empty"); } })
-        .catch(() => { if (!cancelled) { setPhoto(null); setStatus("empty"); } });
+        .then(p => { clearTimeout(timeout); if (!cancelled) { setPhoto(p); setStatus(p ? "ready" : "empty"); } })
+        .catch(() => { clearTimeout(timeout); if (!cancelled) { setPhoto(null); setStatus("empty"); } });
     };
     const target = root.current;
-    if (!target || typeof IntersectionObserver === "undefined") { fetchPhoto(); return () => { cancelled = true; }; }
+    if (!target || typeof IntersectionObserver === "undefined") { fetchPhoto(); return cleanUp; }
     const observer = new IntersectionObserver(entries => { if (entries.some(entry=>entry.isIntersecting)) { observer.disconnect(); fetchPhoto(); } }, { rootMargin: "120px" });
     observer.observe(target);
-    return () => { cancelled = true; observer.disconnect(); };
+    return () => { cleanUp(); observer.disconnect(); };
   }, [id, name, lat, lng, dishWiki, fixed, canLookup, attempt]);
   const unavailable = status === "empty";
   const retry = () => { setStatus("waiting"); setAttempt(n=>n+1); };

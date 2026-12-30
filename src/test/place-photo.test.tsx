@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PlacePhoto } from "@/components/kagah/PlacePhoto";
 const mockLoad = vi.hoisted(() => vi.fn());
@@ -18,4 +18,39 @@ describe("Place photo presentation", () => {
     await waitFor(()=>expect(mockLoad).toHaveBeenCalledTimes(3));
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
+});
+
+it("waits to fetch offscreen photos and exposes an honest fallback once visible", async () => {
+  mockLoad.mockReset().mockResolvedValue(null);
+  let notify: IntersectionObserverCallback | undefined;
+  class FakeObserver {
+    constructor(cb: IntersectionObserverCallback) { notify = cb; }
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal("IntersectionObserver", FakeObserver);
+  try {
+    render(<PlacePhoto id="offscreen" name="Offscreen venue" lat={53.4} lng={-2.2} mapsUrl="https://maps.google.com"/>);
+    expect(screen.getByText("Photo loads when visible")).toBeInTheDocument();
+    expect(mockLoad).not.toHaveBeenCalled();
+    act(() => notify?.([{isIntersecting:true} as IntersectionObserverEntry], {} as IntersectionObserver));
+    await screen.findByText("Verified photo unavailable");
+    expect(mockLoad).toHaveBeenCalledTimes(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+it("times out a stalled photo request, ignores late responses, and allows retry", async () => {
+  vi.useFakeTimers();
+  let resolveLate: (value: unknown)=>void = ()=>{};
+  mockLoad.mockReset().mockImplementationOnce(()=>new Promise(resolve=>{resolveLate=resolve})).mockResolvedValue(null);
+  try {
+    render(<PlacePhoto id="slow" name="Slow venue" lat={53.4} lng={-2.2} mapsUrl="https://maps.google.com"/>);
+    expect(screen.getByText("Looking for a verified photo…")).toBeInTheDocument();
+    act(()=>vi.advanceTimersByTime(35000));
+    expect(screen.getByText("Verified photo unavailable")).toBeInTheDocument();
+    await act(async()=>{resolveLate({url:"https://thumb.wikimedia.org/late.jpg"});});
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"Retry photo"}));});
+    expect(mockLoad).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Verified photo unavailable")).toBeInTheDocument();
+  } finally {vi.useRealTimers();}
 });
