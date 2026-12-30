@@ -18,20 +18,21 @@ export const Route = createFileRoute("/assistant")({
 });
 
 type Msg = { role: "user" | "assistant"; text: string; cards?: AgentCard[] };
-const SUGGEST = ["Things to do in Edinburgh", "Where to eat in Bath", "Train from London to York", "Weekend in Cardiff for £400"];
+const SUGGEST = ["Things to do in Edinburgh", "Where to eat in Bath", "Hotels in York", "Weekend in Cardiff for £400"];
 
 function Assistant() {
-  const [msgs, setMsgs] = useState<Msg[]>([{ role: "assistant", text: "Hi, I'm Kagah. Ask me about places, food, transport or budgets in the UK. (Currently running on sample data — no AI model connected yet.)" }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ role: "assistant", text: "Hi, I'm Kagah. Ask me about places, food, transport or budgets in the UK. (Travel tools with live search where available. AI routing is used only when configured.)" }]);
+  const [engine,setEngine]=useState<"rules-live"|"rules-mock"|"llm"|null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const send = async (text: string) => {
     if (!text.trim() || busy) return;
     setMsgs((m) => [...m, { role: "user", text }]); setInput(""); setBusy(true);
-    try { const r = await askAssistant({ data: { message: text } }); setMsgs((m) => [...m, { role: "assistant", text: r.text, cards: r.cards }]); }
+    try { const r = await askAssistant({ data: { message: text } }); setEngine(r.engine); setMsgs((m) => [...m, { role: "assistant", text: r.text, cards: r.cards }]); }
     catch { setMsgs((m) => [...m, { role: "assistant", text: "Sorry, something went wrong. Please try again." }]); }
     finally { setBusy(false); }
   };
-  const latest = [...msgs].reverse().find((m) => m.cards?.length)?.cards ?? [];
+  const latest = [...msgs].reverse().find((m) => m.role === "assistant")?.cards ?? [];
   return (
     <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[1fr_380px]">
       <section className="flex h-[75vh] flex-col rounded-2xl border border-border bg-card shadow-card">
@@ -48,7 +49,7 @@ function Assistant() {
         </form>
       </section>
       <aside className="space-y-3">
-        <h2 className="text-2xl font-bold">Results</h2>
+        <h2 className="text-2xl font-bold">Results</h2>{engine && <p className="text-xs text-muted-foreground">{engine==="llm"?"AI-selected travel tools":"Built-in travel tools (rules-based)"}</p>}
         {latest.length ? latest.map((c, i) => <ResultCard key={i} card={c} />) : <p className="text-sm text-muted-foreground">Structured results will appear here.</p>}
       </aside>
     </div>

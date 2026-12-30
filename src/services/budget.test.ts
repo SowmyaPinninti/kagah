@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calculateBudget } from "./budget";
+import { calculateBudget, validateAccommodation } from "./budget";
 
 describe("calculateBudget", () => {
   it("2 people, 2 nights: 1 room × 2 × £110 + 3 days food/activities", () => {
@@ -37,4 +37,15 @@ describe("itinerary", () => {
     expect(it2.days.map((d) => d.date)).toEqual(["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04"]);
     expect(it2.days[0]?.items[0]?.kind).toBe("travel");
   });
+});
+
+// Booking validation is shared with the accommodation link.
+it("rejects impossible dates, reversed stays and out-of-range guests",()=>{
+  expect(validateTripDates("2027-02-30","2027-03-05")).not.toBeNull();
+  expect(validateAccommodation("2027-02-30","2027-03-05","2")).not.toBeNull();
+  expect(validateAccommodation("2027-02-03","2027-02-01","2")).not.toBeNull();
+  expect(validateAccommodation("","","0")).not.toBeNull();
+  expect(validateAccommodation("","","13")).not.toBeNull();
+  expect(validateAccommodation("2027-02-01","2027-02-03","2")).toBeNull();
+  expect(validateAccommodation("","","2")).toBeNull();
 });

@@ -1,5 +1,5 @@
 /** Every result says where it came from so the UI never passes mock data off as live. */
-export type DataSource = "mock" | "live";
+export type DataSource = "mock" | "live" | "reference";
 
 export interface Sourced<T> { source: DataSource; provider: string; data: T }
 
@@ -9,7 +9,7 @@ export type AttractionCategory = "heritage" | "nature" | "museums" | "coast" | "
 
 export interface Attraction {
   id: string; name: string; category: AttractionCategory; city: string;
-  lat: number; lng: number; priceGBP: number; rating: number; blurb: string;
+  lat: number; lng: number; priceGBP?: number; rating?: number; blurb: string; detailsUrl?: string; website?: string; fee?: string; openingHours?: string; market?: boolean;
 }
 export interface Restaurant {
   id: string; name: string; cuisine: string; city: string; lat: number; lng: number;
@@ -33,6 +33,7 @@ export type AgentCard =
   | { type: "restaurants"; source: DataSource; items: Restaurant[] }
   | { type: "transport"; source: DataSource; items: TransportOption[] }
   | { type: "budget"; source: DataSource; budget: BudgetBreakdown }
+  | { type: "discovery"; source: DataSource; destination: string; query?: string; foodCategory?: import("./food-types").FoodCategory; section: "food" | "stays" | "shopping" | "events" }
   | { type: "location"; source: DataSource; location: GeoLocation };
 
-export interface AgentReply { text: string; cards: AgentCard[]; engine: "rules-mock" | "llm" }
+export interface AgentReply { text: string; cards: AgentCard[]; engine: "rules-mock" | "rules-live" | "llm" }

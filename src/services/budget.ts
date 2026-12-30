@@ -1,10 +1,21 @@
 import type { BudgetBreakdown } from "./types";
 
 export const MAX_TRIP_NIGHTS = 30;
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time=Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0,10) === value;
+}
+export function validateAccommodation(checkin: string, checkout: string, guests: string): string | null {
+  if (!/^\d+$/.test(guests) || Number(guests)<1 || Number(guests)>12) return "Choose 1 to 12 guests.";
+  if (!checkin && !checkout) return null;
+  if (!isCalendarDate(checkin) || !isCalendarDate(checkout)) return "Choose both valid check-in and check-out dates.";
+  if (checkout<=checkin) return "Check-out must be after check-in.";
+  return null;
+}
 /** Returns an error message, or null when the dates are usable. */
 export function validateTripDates(start: string, end: string): string | null {
-  const re = /^\d{4}-\d{2}-\d{2}$/;
-  if (!re.test(start) || !re.test(end) || isNaN(Date.parse(start)) || isNaN(Date.parse(end))) return "Please choose valid start and end dates.";
+  if (!isCalendarDate(start) || !isCalendarDate(end)) return "Please choose valid start and end dates.";
   const nights = Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000);
   if (nights < 1) return "End date must be at least one day after the start date.";
   if (nights > MAX_TRIP_NIGHTS) return `Trips can be up to ${MAX_TRIP_NIGHTS} nights.`;
